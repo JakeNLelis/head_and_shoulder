@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -count=1 ./...
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile all five targets
+        run: |
+          set -euo pipefail
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            ext=""
+            if [ "$os" = "windows" ]; then
+              ext=".exe"
+            fi
+            echo "Building ${os}/${arch}..."
+            GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/head_and_shoulder-${os}-${arch}${ext}" ./cmd/head_and_shoulder
+          done
+      - name: Verify agent-agnostic core packages
+        run: |
+          set -euo pipefail
+          dirs=""
+          for d in internal/router internal/gate internal/voice internal/ui internal/dispatcher; do
+            if [ -d "$d" ]; then
+              dirs="$dirs $d"
+            fi
+          done
+          if [ -n "$dirs" ]; then
+            if grep -rnEi '\b(claude|codex|gemini|opencode|omp|aider|goose)\b' $dirs; then
+              echo "ERROR: agent name found in core package"
+              exit 1
+            fi
+          fi

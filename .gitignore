@@ -1,0 +1,11 @@
+/head_and_shoulder
+/head_and_shoulder.exe
+/shoulder
+/shoulder.exe
+/dist/
+/build/
+*.exe
+*.test
+*.out
+.envrc
+/.direnv/
