@@ -1519,10 +1519,16 @@ curl -s -H "Authorization: Bearer &lt;token&gt;" http://100.x.y.z:&lt;port&gt;/<
 
       <!-- Shareable Targets & Browsers -->
       <section id="browsers">
-        <h2>Shareable Targets &amp; Multi-Browser Support</h2>
+        <h2>Shareable Targets, Running Browsers &amp; Existing Profiles</h2>
         <p>
-          Beyond Terminal, Chrome, and Safari, <code>hs</code> supports <strong>Firefox</strong> (W3C WebDriver BiDi), <strong>Edge</strong>, <strong>Brave</strong>, <strong>Chromium</strong>, and <strong>any custom browser</strong> configured under <code>[share.browsers.&lt;name&gt;]</code> (such as Vivaldi, Arc, Zen, or Opera).
+          <code>hs</code> automatically detects already-running <strong>Chrome</strong>, <strong>Edge</strong>, <strong>Brave</strong>, <strong>Chromium</strong>, and <strong>Firefox</strong> instances, discovers your real browser profiles (<code>Local State</code> / <code>profiles.ini</code>, defaulting to your last-used profile), and supports custom browsers under <code>[share.browsers.&lt;name&gt;]</code>.
         </p>
+        <div class="callout" role="note">
+          <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v.5a.75.75 0 0 0 1.5 0v-.5ZM10 9.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 10 9.5Z" clip-rule="evenodd"/></svg>
+          <p>
+            <strong>Attaching to your running Chrome / Edge / Brave (Chrome 136+/144+):</strong> Open <code>chrome://inspect/#remote-debugging</code> (or <code>edge://inspect/#remote-debugging</code> / <code>brave://inspect/#remote-debugging</code>) once and turn on remote debugging. <code>hs</code> reads <code>DevToolsActivePort</code> automatically, attaches over browser-level WebSocket without ever closing your browser or tabs, and scopes the agent to <strong>current tab</strong>, <strong>new tab</strong>, or <strong>all tabs</strong> (<span class="keycap">m</span> / <code>--tabs</code>). Or press <span class="keycap">o</span> (<code>--standalone</code>) to launch a persistent sandbox browser with zero setup.
+          </p>
+        </div>
 
         <div class="table-wrap">
           <table>
@@ -1705,7 +1711,7 @@ hs devices
               <tr><th>Command</th><th>Description</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>hs [flags]</code></td><td>Open the setup picker (or skip straight into sharing with <code>--start</code>). Flags: <code>--share</code>, <code>--via</code> (<code>unix</code>, <code>localhost</code>, <code>all</code>, <code>tailscale</code>, <code>tailcat</code>), <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--start</code>, <code>--version</code>.</td></tr>
+              <tr><td><code>hs [flags]</code></td><td>Open the setup picker (or skip straight into sharing with <code>--start</code>). Flags: <code>--share</code>, <code>--via</code> (<code>unix</code>, <code>localhost</code>, <code>all</code>, <code>tailscale</code>, <code>tailcat</code>), <code>--browser-profile</code>, <code>--standalone</code>, <code>--tabs</code> (<code>current</code>, <code>new</code>, <code>all</code>), <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--start</code>, <code>--version</code>.</td></tr>
               <tr><td><code>hs run [flags] -- [cmd...]</code></td><td>Start an isolated shared session, launch one or more local agents (prompting <code>[y/N]</code> to install if missing), auto-send the connection prompt (<code>--no-prompt</code> to skip), and open the voice/text control TUI. Supports repeatable <code>--profile</code>, <code>--share</code>, <code>--via</code>, <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--resume</code>, and <code>--list</code>.</td></tr>
               <tr><td><code>hs devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
               <tr><td><code>hs update [flags]</code></td><td>Self-update <code>hs</code> directly from GitHub Releases with SHA-256 verification against <code>checksums.txt</code> and atomic binary replacement across Linux, macOS, and Windows. Flags: <code>--check</code>, <code>--force</code>, <code>--tag vX.Y.Z</code>.</td></tr>
@@ -1764,9 +1770,10 @@ verified = false</code></pre>
               <tr><th>Screen</th><th>Key</th><th>Action</th></tr>
             </thead>
             <tbody>
-              <tr><td>Setup</td><td><span class="keycap">1</span>–<span class="keycap">9</span></td><td>Select share target (terminal, Chrome, Firefox, Edge, Brave, Chromium, Safari, custom)</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">1</span>–<span class="keycap">9</span></td><td>Select share target (shows <code>●live</code> or <code>(running)</code> for detected browsers)</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">p</span> / <span class="keycap">o</span> / <span class="keycap">m</span></td><td>Cycle real browser profiles / toggle standalone sandbox / cycle tab scope (<code>current</code>, <code>new</code>, <code>all</code>)</td></tr>
               <tr><td>Setup</td><td><span class="keycap">u</span> / <span class="keycap">h</span> / <span class="keycap">*</span> / <span class="keycap">t</span> / <span class="keycap">k</span></td><td>Select transport: unix socket / localhost / all interfaces / tailscale / tailcat</td></tr>
-              <tr><td>Setup</td><td><span class="keycap">r</span> / <span class="keycap">c</span> / <span class="keycap">Enter</span></td><td>Toggle read-only / copy preview snippet / start session</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">r</span> / <span class="keycap">R</span> / <span class="keycap">c</span> / <span class="keycap">Enter</span></td><td>Toggle read-only / refresh browser detection / copy snippet / start or attach</td></tr>
               <tr><td>Session</td><td><span class="keycap">i</span> / <span class="keycap">v</span></td><td>Open text instruction bar / toggle local Whisper voice recording</td></tr>
               <tr><td>Session</td><td><span class="keycap">r</span></td><td>Live kill-switch: toggle <code>READ-WRITE</code> ↔ <code>READ-ONLY</code> (<code>403</code> on writes)</td></tr>
               <tr><td>Session</td><td><span class="keycap">c</span> / <span class="keycap">1</span>–<span class="keycap">9</span> / <span class="keycap">I</span></td><td>Copy agent prompt / focus local agent / interrupt focused agent</td></tr>

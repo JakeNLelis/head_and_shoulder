@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -317,5 +319,130 @@ func TestTailcatTransportAndCleanup(t *testing.T) {
 	}
 	if !cleaned {
 		t.Fatal("expected tailcat cleanup callback on Close")
+	}
+}
+
+func TestReadDevToolsActivePortAndProfiles(t *testing.T) {
+	dir := t.TempDir()
+	// DevToolsActivePort (Chrome 136+/144+ format)
+	if err := os.WriteFile(filepath.Join(dir, "DevToolsActivePort"), []byte("9222\r\n/devtools/browser/abc-123\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	port, wsURL, ok := ReadDevToolsActivePort(dir)
+	if !ok || port != "9222" || wsURL != "ws://127.0.0.1:9222/devtools/browser/abc-123" {
+		t.Fatalf("ReadDevToolsActivePort = (%q, %q, %v)", port, wsURL, ok)
+	}
+
+	// Chromium Local State with last_used = Profile 1
+	localState := `{"profile":{"last_used":"Profile 1","info_cache":{"Default":{"name":"Personal"},"Profile 1":{"name":"Work"}}}}`
+	if err := os.WriteFile(filepath.Join(dir, "Local State"), []byte(localState), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	profs := parseChromiumProfiles(dir)
+	if len(profs) != 2 || profs[0].ProfileDir != "Profile 1" || !profs[0].LastUsed || profs[1].ProfileDir != "Default" {
+		t.Fatalf("parseChromiumProfiles = %+v", profs)
+	}
+
+	// Firefox profiles.ini
+	ffDir := t.TempDir()
+	ini := "[Profile0]\nName=default-release\nIsRelative=1\nPath=Profiles/abcd.default-release\nDefault=1\n\n[Profile1]\nName=work\nIsRelative=1\nPath=Profiles/efgh.work\n"
+	if err := os.WriteFile(filepath.Join(ffDir, "profiles.ini"), []byte(ini), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ffProfs := parseFirefoxProfiles(ffDir)
+	if len(ffProfs) != 2 || ffProfs[0].Label != "default-release" || !ffProfs[0].LastUsed {
+		t.Fatalf("parseFirefoxProfiles = %+v", ffProfs)
+	}
+}
+
+func TestBrowserWebSocketCDPAndTabScopeIsolation(t *testing.T) {
+	// Simulates Chrome 136+/144+ chrome://inspect/#remote-debugging where ONLY
+	// the browser-level WebSocket exists (no HTTP /json/list).
+	targets := []map[string]any{
+		{"targetId": "USER_ACTIVE", "type": "page", "title": "Staging App", "url": "https://staging.example.com"},
+		{"targetId": "USER_PRIVATE", "type": "page", "title": "Private Bank", "url": "https://bank.example.com"},
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/devtools/browser/test-guid" {
+			http.NotFound(w, r)
+			return
+		}
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "")
+		for {
+			_, raw, err := conn.Read(r.Context())
+			if err != nil {
+				return
+			}
+			var req struct {
+				ID        int64          `json:"id"`
+				SessionID string         `json:"sessionId"`
+				Method    string         `json:"method"`
+				Params    map[string]any `json:"params"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			var result any
+			switch req.Method {
+			case "Target.getTargets":
+				result = map[string]any{"targetInfos": targets}
+			case "Target.createTarget":
+				u, _ := req.Params["url"].(string)
+				targets = append(targets, map[string]any{"targetId": "AGENT_TAB_1", "type": "page", "title": "Agent Tab", "url": u})
+				result = map[string]any{"targetId": "AGENT_TAB_1"}
+			case "Target.closeTarget":
+				result = map[string]any{"success": true}
+			case "Target.attachToTarget":
+				result = map[string]any{"sessionId": "SESS-1"}
+			case "Target.detachFromTarget":
+				result = map[string]any{}
+			case "Runtime.evaluate":
+				result = map[string]any{"result": map[string]any{"type": "string", "value": "OK-FROM-WS"}}
+			}
+			out, _ := json.Marshal(map[string]any{"id": req.ID, "result": result})
+			_ = conn.Write(r.Context(), websocket.MessageText, out)
+		}
+	}))
+	defer srv.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/devtools/browser/test-guid"
+	b, err := StartCDPBrowser(context.Background(), CDPOptions{
+		Label:    "Chrome",
+		CDPURL:   wsURL,
+		TabScope: TabScopeCurrent,
+	})
+	if err != nil {
+		t.Fatalf("StartCDPBrowser(browserWS): %v", err)
+	}
+	defer b.Close()
+
+	// TabScopeCurrent hides USER_PRIVATE and exposes only USER_ACTIVE.
+	tabs, err := b.Tabs(context.Background())
+	if err != nil || len(tabs) != 1 || tabs[0].ID != "USER_ACTIVE" {
+		t.Fatalf("Tabs = %+v, err=%v", tabs, err)
+	}
+	// Attempting to inspect private tab is rejected.
+	if _, err := b.Eval(context.Background(), "USER_PRIVATE", "document.title"); err == nil {
+		t.Fatal("expected error when accessing unshared private tab")
+	}
+	// Inspecting shared tab works over flattened browser WebSocket session.
+	val, err := b.Eval(context.Background(), "USER_ACTIVE", "document.title")
+	if err != nil || val != "OK-FROM-WS" {
+		t.Fatalf("Eval = %q, err=%v", val, err)
+	}
+	// Closing user's own tab is refused.
+	if err := b.CloseTab(context.Background(), "USER_ACTIVE"); err == nil {
+		t.Fatal("expected refusal to close user's own tab")
+	}
+	// Agent opens its own tab, sees it in Tabs(), and CAN close it.
+	opened, err := b.OpenTab(context.Background(), "https://docs.example.com")
+	if err != nil || opened.ID != "AGENT_TAB_1" {
+		t.Fatalf("OpenTab = %+v, err=%v", opened, err)
+	}
+	if err := b.CloseTab(context.Background(), "AGENT_TAB_1"); err != nil {
+		t.Fatalf("CloseTab(AGENT_TAB_1): %v", err)
 	}
 }

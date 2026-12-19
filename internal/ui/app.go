@@ -27,20 +27,24 @@ const escStopWindow = time.Second
 
 // Options configures the TUI application.
 type Options struct {
-	Session    string
-	Targets    []share.TargetOption
-	DefaultIdx int
-	Via        share.ViaKind
-	Port       int
-	ReadOnly   bool
-	Dir        string
-	CDPURL     string
-	Server     *share.Server     // optional pre-started share server (skips setup screen)
-	Controller *agent.Manager    // optional local controlled agent manager
-	Gate       *gate.Gate        // nil for default destructive-intent gate
-	Recorder   voice.Recorder    // nil when voice capture is disabled
-	STT        voice.Transcriber // nil when STT is disabled
-	Clock      func() time.Time
+	Session        string
+	Targets        []share.TargetOption
+	RefreshTargets func() []share.TargetOption // optional live re-scan callback for [R]
+	DefaultIdx     int
+	Via            share.ViaKind
+	Port           int
+	ReadOnly       bool
+	Dir            string
+	CDPURL         string
+	BrowserProfile string         // optional initial profile name/dir
+	Standalone     bool           // start standalone sandbox browser instead of attaching
+	TabScope       share.TabScope // "current" (default), "new", or "all"
+	Server         *share.Server     // optional pre-started share server (skips setup screen)
+	Controller     *agent.Manager    // optional local controlled agent manager
+	Gate           *gate.Gate        // nil for default destructive-intent gate
+	Recorder       voice.Recorder    // nil when voice capture is disabled
+	STT            voice.Transcriber // nil when STT is disabled
+	Clock          func() time.Time
 }
 
 type (
@@ -82,12 +86,15 @@ type Model struct {
 	w, h int
 
 	// Setup picker state
-	session    string
-	targets    []share.TargetOption
-	targetIdx  int
-	via        share.ViaKind
-	readOnly   bool
-	starting   bool
+	session     string
+	targets     []share.TargetOption
+	targetIdx   int
+	profileIdx  map[share.TargetKind]int
+	standalone  bool
+	tabScope    share.TabScope
+	via         share.ViaKind
+	readOnly    bool
+	starting    bool
 	previewSock string
 
 	// Active session state
@@ -142,6 +149,21 @@ func New(ctx context.Context, opt Options) *Model {
 	if opt.Server != nil {
 		ro = opt.Server.ReadOnly()
 	}
+	scope := opt.TabScope
+	if scope == "" {
+		scope = share.TabScopeCurrent
+	}
+	profIdx := map[share.TargetKind]int{}
+	if want := strings.TrimSpace(opt.BrowserProfile); want != "" {
+		for _, t := range targets {
+			for i, p := range t.Profiles {
+				if strings.EqualFold(p.Label, want) || strings.EqualFold(p.ProfileDir, want) || strings.Contains(strings.ToLower(p.Label), strings.ToLower(want)) {
+					profIdx[t.Kind] = i
+					break
+				}
+			}
+		}
+	}
 	return &Model{
 		opt:         opt,
 		ctx:         cctx,
@@ -154,6 +176,9 @@ func New(ctx context.Context, opt Options) *Model {
 		session:     sess,
 		targets:     targets,
 		targetIdx:   idx,
+		profileIdx:  profIdx,
+		standalone:  opt.Standalone,
+		tabScope:    scope,
 		via:         via,
 		readOnly:    ro,
 		previewSock: share.SocketPathFor(sess),
@@ -286,6 +311,48 @@ func (m *Model) handleSetupKey(k string) tea.Cmd {
 		} else {
 			m.setNotice("access: read-write", false)
 		}
+	case "p":
+		t := m.targets[m.targetIdx]
+		if len(t.Profiles) == 0 {
+			m.setNotice("no existing browser profiles discovered for "+t.Label, false)
+			return nil
+		}
+		m.standalone = false
+		cur := m.profileIdx[t.Kind]
+		next := (cur + 1) % len(t.Profiles)
+		m.profileIdx[t.Kind] = next
+		m.setNotice("browser profile: "+t.Profiles[next].Label, false)
+	case "o":
+		m.standalone = !m.standalone
+		if m.standalone {
+			m.setNotice("browser mode: standalone (persistent sandbox profile, no remote-debug setup needed)", false)
+		} else {
+			m.setNotice("browser mode: attach / existing profile", false)
+		}
+	case "m":
+		switch m.tabScope {
+		case share.TabScopeCurrent:
+			m.tabScope = share.TabScopeNew
+			m.setNotice("tabs: new (opens one fresh tab just for the agent)", false)
+		case share.TabScopeNew:
+			m.tabScope = share.TabScopeAll
+			m.setNotice("tabs: all (shares all open tabs in the browser)", false)
+		default:
+			m.tabScope = share.TabScopeCurrent
+			m.setNotice("tabs: current (only the active tab + tabs opened by the agent)", false)
+		}
+	case "R":
+		if m.opt.RefreshTargets != nil {
+			curKind := m.targets[m.targetIdx].Kind
+			m.targets = m.opt.RefreshTargets()
+			for i, t := range m.targets {
+				if t.Kind == curKind {
+					m.targetIdx = i
+					break
+				}
+			}
+			m.setNotice("refreshed running browser & profile detection", false)
+		}
 	case "c":
 		txt := m.setupPreviewPrompt()
 		if err := share.CopyToClipboard(txt); err != nil {
@@ -299,16 +366,31 @@ func (m *Model) handleSetupKey(k string) tea.Cmd {
 			m.setNotice(target.Label+" was not found on this device", true)
 			return nil
 		}
+		var selProf *share.BrowserProfileOption
+		if len(target.Profiles) > 0 {
+			pi := m.profileIdx[target.Kind]
+			if pi >= 0 && pi < len(target.Profiles) {
+				cp := target.Profiles[pi]
+				selProf = &cp
+			}
+		}
 		m.starting = true
-		m.setNotice("starting "+target.Label+" session…", false)
+		if target.Protocol == "cdp" && !m.standalone && target.Running.Debuggable {
+			m.setNotice("attaching to running "+target.Label+"… (click Allow if your browser prompts)", false)
+		} else {
+			m.setNotice("starting "+target.Label+" session…", false)
+		}
 		opts := share.LaunchOptions{
-			Target:   target,
-			Via:      m.via,
-			Session:  m.session,
-			Port:     m.opt.Port,
-			ReadOnly: m.readOnly,
-			Dir:      m.opt.Dir,
-			CDPURL:   m.opt.CDPURL,
+			Target:     target,
+			Via:        m.via,
+			Session:    m.session,
+			Port:       m.opt.Port,
+			ReadOnly:   m.readOnly,
+			Dir:        m.opt.Dir,
+			CDPURL:     m.opt.CDPURL,
+			Profile:    selProf,
+			Standalone: m.standalone,
+			TabScope:   m.tabScope,
 		}
 		ctx := m.ctx
 		return func() tea.Msg {
@@ -676,7 +758,7 @@ func (m *Model) accessLabel() string {
 func (m *Model) setupPreviewPrompt() string {
 	switch m.via {
 	case share.ViaUnix:
-		return fmt.Sprintf("curl -s --unix-socket %q http://hs/\n# Remote machine:\nssh -N -R /tmp/hs-%s.sock:%s REMOTE",
+		return fmt.Sprintf("curl -s --unix-socket \"%s\" http://hs/\n# Remote machine:\nssh -N -R /tmp/hs-%s.sock:%s REMOTE",
 			m.previewSock, m.session, m.previewSock)
 	case share.ViaLocalhost:
 		return "curl -s -H \"Authorization: Bearer <token>\" http://127.0.0.1:<port>/"
@@ -730,7 +812,7 @@ func (m *Model) renderSetup() string {
 
 	switch m.via {
 	case share.ViaUnix:
-		fmt.Fprintf(&b, "  %scurl -s --unix-socket %q http://hs/%s\n", ansiBold, m.previewSock, ansiReset)
+		fmt.Fprintf(&b, "  %scurl -s --unix-socket \"%s\" http://hs/%s\n", ansiBold, m.previewSock, ansiReset)
 		fmt.Fprintf(&b, "  %sForward to a remote machine: ssh -N -R /tmp/hs-%s.sock:%s REMOTE%s\n\n",
 			ansiDim, m.session, m.previewSock, ansiReset)
 	case share.ViaLocalhost:
@@ -747,6 +829,11 @@ func (m *Model) renderSetup() string {
 	b.WriteString("  share   ")
 	for i, opt := range m.targets {
 		tag := fmt.Sprintf("[%s] %s", opt.Key, opt.Label)
+		if opt.Running.Debuggable {
+			tag += " ●live"
+		} else if opt.Running.Running {
+			tag += " (running)"
+		}
 		switch {
 		case i == m.targetIdx:
 			b.WriteString(ansiInvert + " " + tag + " " + ansiReset + "  ")
@@ -757,6 +844,46 @@ func (m *Model) renderSetup() string {
 		}
 	}
 	b.WriteString("\n")
+
+	// Browser profile & tab scope rows (shown when a browser target is selected)
+	if target.Protocol == "cdp" || target.Protocol == "bidi" {
+		b.WriteString("  profile ")
+		profLbl := "existing browser"
+		if len(target.Profiles) > 0 {
+			pi := m.profileIdx[target.Kind]
+			if pi >= 0 && pi < len(target.Profiles) {
+				profLbl = target.Profiles[pi].Label
+				if target.Profiles[pi].LastUsed {
+					profLbl += " (last used)"
+				}
+			}
+		}
+		if !m.standalone {
+			b.WriteString(ansiInvert + " [p] " + profLbl + " " + ansiReset + "  [o] standalone sandbox\n")
+		} else {
+			b.WriteString("[p] " + profLbl + "  " + ansiInvert + " [o] standalone sandbox " + ansiReset + "\n")
+		}
+
+		if target.Protocol == "cdp" {
+			b.WriteString("  tabs    ")
+			scopes := []struct {
+				s share.TabScope
+				l string
+			}{
+				{share.TabScopeCurrent, "[m] current tab"},
+				{share.TabScopeNew, "[m] new tab"},
+				{share.TabScopeAll, "[m] all tabs"},
+			}
+			for _, sc := range scopes {
+				if sc.s == m.tabScope {
+					b.WriteString(ansiInvert + " " + sc.l + " " + ansiReset + "  ")
+				} else {
+					b.WriteString(ansiDim + strings.TrimPrefix(sc.l, "[m] ") + ansiReset + "  ")
+				}
+			}
+			b.WriteString("\n")
+		}
+	}
 
 	// Via transport row
 	b.WriteString("  via     ")
@@ -787,8 +914,25 @@ func (m *Model) renderSetup() string {
 		b.WriteString("[r] read-write  " + ansiInvert + " [r] read-only " + ansiReset + "\n\n")
 	}
 
-	fmt.Fprintf(&b, "  %s[enter]%s start %s   %s[c]%s copy   %s[q]%s quit\n",
-		ansiBold, ansiReset, target.Label, ansiBold, ansiReset, ansiBold, ansiReset)
+	// Browser live readiness hint when attaching to an existing Chromium browser
+	if target.Protocol == "cdp" && !m.standalone && m.opt.CDPURL == "" {
+		inspectURL := share.InspectURLFor(target.Kind)
+		switch {
+		case target.Running.Debuggable:
+			fmt.Fprintf(&b, "  %s● %s remote debugging is ON — press Enter to attach (click Allow if prompted)%s\n\n", ansiGreen, target.Label, ansiReset)
+		case target.Running.Running:
+			fmt.Fprintf(&b, "  %s! %s is running with remote debugging OFF. Open %s, turn it on once, then press [R] — or press [o] for standalone%s\n\n", ansiYellow, target.Label, inspectURL, ansiReset)
+		default:
+			fmt.Fprintf(&b, "  %s! %s is not running. Start it with %s enabled, or press [o] for standalone sandbox%s\n\n", ansiDim, target.Label, inspectURL, ansiReset)
+		}
+	}
+
+	actionLabel := "start " + target.Label
+	if target.Protocol == "cdp" && !m.standalone && target.Running.Debuggable {
+		actionLabel = "attach to " + target.Label
+	}
+	fmt.Fprintf(&b, "  %s[enter]%s %s   %s[R]%s refresh   %s[c]%s copy   %s[q]%s quit\n",
+		ansiBold, ansiReset, actionLabel, ansiBold, ansiReset, ansiBold, ansiReset, ansiBold, ansiReset)
 
 	if m.notice != "" {
 		col := ansiDim

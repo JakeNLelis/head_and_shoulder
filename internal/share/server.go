@@ -230,7 +230,7 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 func (s *Server) curlPrefix() string {
 	switch s.info.Via {
 	case ViaUnix:
-		return fmt.Sprintf("curl -s --unix-socket %q http://hs", s.info.SocketPath)
+		return fmt.Sprintf("curl -s --unix-socket \"%s\" http://hs", s.info.SocketPath)
 	case ViaTailcat:
 		return fmt.Sprintf("tailcat socks %s curl -s -H \"Authorization: Bearer %s\" %s", s.info.TailcatAddr, s.info.Token, s.info.DisplayURL)
 	default:

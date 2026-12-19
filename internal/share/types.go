@@ -85,13 +85,15 @@ type BrowserTarget interface {
 
 // TargetOption describes a selectable share target in the TUI picker.
 type TargetOption struct {
-	Key       string     // "1".."9"
-	Kind      TargetKind // canonical kind or custom browser name
-	Label     string     // display name, e.g. "terminal", "Chrome", "Firefox"
-	Protocol  string     // "pty", "cdp", "bidi", "applescript"
-	Command   string     // resolved executable path if found
-	Args      []string   // optional extra launch args
-	Available bool       // true when executable/OS support is present
+	Key       string                 // "1".."9"
+	Kind      TargetKind             // canonical kind or custom browser name
+	Label     string                 // display name, e.g. "terminal", "Chrome", "Firefox"
+	Protocol  string                 // "pty", "cdp", "bidi", "applescript"
+	Command   string                 // resolved executable path if found
+	Args      []string               // optional extra launch args
+	Available bool                   // true when executable/OS support is present
+	Running   RunningBrowserStatus   // live process / remote-debugging status
+	Profiles  []BrowserProfileOption // discovered real browser profiles
 }
 
 // DefaultShell returns the user's default interactive shell command and args.
@@ -146,6 +148,8 @@ func AvailableTargets(custom map[string]config.BrowserProfile) []TargetOption {
 		{TargetSafari, "Safari", "applescript", true},
 	}
 
+	procs := snapshotRunningProcesses()
+
 	for _, b := range builtins {
 		if b.macOnly && runtime.GOOS != "darwin" {
 			continue
@@ -156,12 +160,18 @@ func AvailableTargets(custom map[string]config.BrowserProfile) []TargetOption {
 			avail = true
 			cmd = "Safari"
 		}
+		running := DetectRunningBrowser(b.kind, procs)
+		if running.Debuggable || running.Running {
+			avail = true
+		}
 		opts = append(opts, TargetOption{
 			Kind:      b.kind,
 			Label:     b.label,
 			Protocol:  b.protocol,
 			Command:   cmd,
 			Available: avail,
+			Running:   running,
+			Profiles:  DiscoverBrowserProfiles(b.kind),
 		})
 	}
 

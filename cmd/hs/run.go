@@ -95,7 +95,10 @@ func runCmd(args []string) {
 	shareFlag := fs.String("share", "", "isolated target to share: terminal, chrome, firefox, edge, brave, chromium, safari")
 	viaFlag := fs.String("via", "", "transport: unix, localhost, all, tailscale, or tailcat")
 	portFlag := fs.Int("port", 0, "TCP port for localhost/all/tailscale/tailcat (0 = ephemeral)")
-	cdpURL := fs.String("cdp-url", "", "attach to an already-running Chromium CDP URL")
+	cdpURL := fs.String("cdp-url", "", "attach to an already-running Chromium CDP URL (http:// or ws://)")
+	browserProfile := fs.String("browser-profile", "", "existing browser profile name/dir (e.g. Default, Work)")
+	standalone := fs.Bool("standalone", false, "launch a standalone sandbox browser instead of attaching to your running browser")
+	tabsFlag := fs.String("tabs", "current", "shared browser tab scope: current, new, or all")
 	readOnly := fs.Bool("read-only", false, "start the shared session in read-only mode (blocks AI writes)")
 	useResume := fs.Bool("resume", false, "use the profile's resume_command fallback instead of a PTY")
 	noPrompt := fs.Bool("no-prompt", false, "do not automatically send the isolated session connection prompt to the agent")
@@ -155,12 +158,17 @@ func runCmd(args []string) {
 	targets := share.AvailableTargets(cfg.Share.Browsers)
 	idx := findTargetIndex(targets, targetKind)
 
+	tabScope := parseTabScope(*tabsFlag)
+	selProf := matchBrowserProfile(targets[idx].Profiles, *browserProfile)
 	srv, err := share.StartSession(ctx, share.LaunchOptions{
-		Target:   targets[idx],
-		Via:      viaKind,
-		Port:     port,
-		ReadOnly: ro,
-		CDPURL:   cdp,
+		Target:     targets[idx],
+		Via:        viaKind,
+		Port:       port,
+		ReadOnly:   ro,
+		CDPURL:     cdp,
+		Profile:    selProf,
+		Standalone: *standalone,
+		TabScope:   tabScope,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hs run: start shared session:", err)

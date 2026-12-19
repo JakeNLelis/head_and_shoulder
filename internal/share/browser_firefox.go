@@ -33,10 +33,13 @@ type FirefoxOptions struct {
 	Label      string
 	Executable string
 	ExtraArgs  []string
+	ProfileDir string // optional existing Firefox profile dir; empty or Standalone uses isolated dir
+	Standalone bool
 }
 
-// StartFirefoxBrowser launches an isolated Firefox instance with WebDriver BiDi
-// remote debugging enabled on a local ephemeral port.
+// StartFirefoxBrowser launches Firefox with WebDriver BiDi remote debugging
+// enabled on a local ephemeral port, using either the chosen existing profile
+// or an isolated persistent profile under UserCacheDir.
 func StartFirefoxBrowser(ctx context.Context, opts FirefoxOptions) (*FirefoxBrowser, error) {
 	label := opts.Label
 	if label == "" {
@@ -49,9 +52,12 @@ func StartFirefoxBrowser(ctx context.Context, opts FirefoxOptions) (*FirefoxBrow
 	if err != nil {
 		return nil, err
 	}
-	profileDir, err := isolatedBrowserDir(strings.ToLower(label))
-	if err != nil {
-		return nil, err
+	profileDir := opts.ProfileDir
+	if opts.Standalone || profileDir == "" {
+		profileDir, err = isolatedBrowserDir(strings.ToLower(label))
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	args := []string{

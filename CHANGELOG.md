@@ -6,13 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [0.1.2] - 2026-12-19
 
 ### Added
+- **Running browser detection, existing browser profiles & tab-scope isolation (`internal/share`):**
+  - Auto-detects already-running Chrome, Edge, Brave, Chromium, and Firefox instances (`●live` when remote debugging is active via `DevToolsActivePort` or port `9222`, `(running)` when remote debugging is off) with `[R]` live refresh in the TUI.
+  - Discovers real browser profiles from Chromium's `Local State` (respecting `profile.last_used`) and Firefox's `profiles.ini` (metadata only — never reads cookies, passwords, or history). Press `[p]` (or `--browser-profile`) to pick a real profile, or `[o]` (`--standalone`) for a persistent standalone sandbox browser.
+  - Upgraded `CDPBrowser` to support **browser-level WebSocket CDP** (`ws://127.0.0.1:<port>/devtools/browser/...` with `Target.getTargets`, `Target.attachToTarget` flattened sessions, `Target.createTarget`, `Target.closeTarget`), enabling one-click attach to Chrome 136+/144+ (`chrome://inspect/#remote-debugging`), Edge (`edge://inspect/#remote-debugging`), and Brave (`brave://inspect/#remote-debugging`).
+  - Added tab-scope isolation (`[m]` / `--tabs current|new|all`): `current` (default) shares only the active tab + agent-opened tabs, blocks access to unshared tabs, refuses to close the user's own tabs, and never kills an attached browser on exit.
 - **SHA-256 verified self-update (`hs update`, `internal/update`):**
   - `hs update` checks GitHub Releases for a newer version, downloads the matching platform archive (`.tar.gz` on Linux/macOS, `.zip` on Windows), verifies its SHA-256 digest against `checksums.txt` before extracting, and atomically replaces the running executable (including safe `.old` rename-and-swap on Windows with automatic cleanup on next startup).
   - Supports `--check` (check without installing), `--force` (reinstall current version), and `--tag vX.Y.Z` (install a specific release tag).
   - Zero network calls unless you explicitly run `hs update`.
 
+### Fixed
+- Fixed Windows Unix-socket `curl` preview quoting so paths render cleanly as `"C:\Users\..."` instead of double-escaped `"C:\\Users\\..."`.
+
 ### Verification Notes
-- **Verified on Linux, macOS, and Windows CI (+ local Windows 11):** All 9 Go packages green, 5-target `CGO_ENABLED=0` cross-builds, zero agent names in core packages (including `internal/update`), and end-to-end mock GitHub Release tests covering `.tar.gz`, Windows `.zip`, `--check`, already-up-to-date, and SHA-256 mismatch rejection.
+- **Verified on Linux, macOS, and Windows CI (+ local Windows 11):** All 9 Go packages green, 5-target `CGO_ENABLED=0` cross-builds, zero agent names in core packages (including `internal/update`), `DevToolsActivePort` + Chromium `Local State` + Firefox `profiles.ini` parsing, mock browser-level WebSocket CDP + `TabScopeCurrent` isolation tests, and end-to-end mock GitHub Release tests for `hs update`.
 
 ---
 

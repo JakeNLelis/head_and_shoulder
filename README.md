@@ -24,7 +24,8 @@ A cross-platform, pure-Go terminal app for Linux, macOS, and Windows that combin
 
 When you ask an AI agent to run commands, debug a local app, or fill out web forms, you rarely want to hand it your entire desktop or your main logged-in browser profile. With `hs`:
 
-- **Browser isolation:** Launches the chosen browser with its own temporary profile directory (`--user-data-dir` / `-profile`) and exposes a small audited HTTP API (`/tabs`, `/text`, `/screenshot`, `/open`, `/navigate`, `/click`, `/type`, `/eval`, `/close`). Or attach to an already-running browser with `--cdp-url`.
+- **Running browser attach & existing profiles:** Automatically detects running Chrome, Edge, Brave, Chromium, and Firefox instances and discovers your real browser profiles (`Local State` / `profiles.ini`, defaulting to your last-used profile). Share your already-running Chrome/Edge/Brave (Chrome 136+/144+ via `chrome://inspect/#remote-debugging`, `edge://inspect/#remote-debugging`, or `brave://inspect/#remote-debugging` — `hs` reads `DevToolsActivePort` and attaches over browser-level WebSocket without ever closing your browser or your tabs!) **or** press `o` (`--standalone`) to launch a persistent sandboxed browser with zero setup.
+- **Tab-scope isolation (`[m]` / `--tabs`):** Choose `current` (default — shares **only** the active tab plus tabs the agent opens itself, hiding your private tabs and refusing to close your tabs), `new` (opens one fresh blank tab strictly for the agent), or `all`.
 - **Terminal isolation:** Spawns a dedicated interactive PTY shell (`/screen`, `/send`, `/interrupt`, `/status`).
 - **Live AI Audit Feed:** Every single `GET` and `POST` request the agent makes is logged live in your TUI (`15:04:05  POST /click  200  button[type=submit]`).
 - **Instant Read-Only Kill-Switch (`r`):** Press `r` at any moment to block every mutating endpoint with `403 Forbidden` while still letting the agent read screens, tabs, or screenshots.
@@ -148,11 +149,15 @@ Nothing is ever downloaded or executed unless you explicitly type `y` or `yes`.
 ### Setup Picker
 | Key | Action |
 |---|---|
-| `1`–`9` | Select share target (`terminal`, `Chrome`, `Firefox`, `Edge`, `Brave`, `Chromium`, `Safari`, custom browsers) |
+| `1`–`9` | Select share target (`terminal`, `Chrome ●live`, `Firefox`, `Edge`, `Brave`, `Chromium`, `Safari`, custom browsers) |
+| `p` | Cycle discovered real browser profiles (`Default`, `Work`, …) |
+| `o` | Toggle **standalone** sandbox browser (persistent profile, no remote-debugging setup required) |
+| `m` | Cycle shared tab scope: `current tab` → `new tab` → `all tabs` |
 | `u` / `h` / `*` / `t` / `k` | Select transport: `unix socket` / `localhost` / `all interfaces` / `tailscale` / `tailcat` |
 | `r` | Toggle initial `read-write` / `read-only` access |
+| `R` | Refresh running browser & remote-debugging detection live |
 | `c` | Copy preview connection snippet to clipboard |
-| `Enter` | Start the isolated shared session |
+| `Enter` | Start or attach to the isolated shared session |
 | `q` | Quit |
 
 ### Active Isolated Session

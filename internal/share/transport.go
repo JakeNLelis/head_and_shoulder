@@ -114,7 +114,7 @@ func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 			Listener:   ln,
 			SocketPath: sockPath,
 			DisplayURL: "http://hs",
-			CurlCmd:    fmt.Sprintf("curl -s --unix-socket %q http://hs/", sockPath),
+			CurlCmd:    fmt.Sprintf("curl -s --unix-socket \"%s\" http://hs/", sockPath),
 			SSHForward: fmt.Sprintf("ssh -N -R %s:%s REMOTE", remoteSock, sockPath),
 			RemoteCurl: fmt.Sprintf("curl -s --unix-socket %s http://hs/", remoteSock),
 		}, nil

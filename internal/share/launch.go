@@ -8,19 +8,22 @@ import (
 
 // LaunchOptions configures StartSession.
 type LaunchOptions struct {
-	Target   TargetOption
-	Via      ViaKind
-	Session  string
-	Port     int
-	ReadOnly bool
-	Dir      string
-	CDPURL   string
-	OnOutput func(string)
-	OnEvent  func(Event)
+	Target     TargetOption
+	Via        ViaKind
+	Session    string
+	Port       int
+	ReadOnly   bool
+	Dir        string
+	CDPURL     string
+	Profile    *BrowserProfileOption
+	Standalone bool
+	TabScope   TabScope
+	OnOutput   func(string)
+	OnEvent    func(Event)
 }
 
-// StartSession binds the requested transport, starts the isolated terminal or
-// browser target, and starts serving the isolated HTTP API.
+// StartSession binds the requested transport, starts or attaches to the
+// terminal or browser target, and starts serving the isolated HTTP API.
 func StartSession(ctx context.Context, opts LaunchOptions) (*Server, error) {
 	info, err := Listen(opts.Via, opts.Session, opts.Port)
 	if err != nil {
@@ -39,16 +42,27 @@ func StartSession(ctx context.Context, opts LaunchOptions) (*Server, error) {
 		})
 	case "cdp":
 		browser, err = StartCDPBrowser(ctx, CDPOptions{
+			Kind:       opts.Target.Kind,
 			Label:      opts.Target.Label,
 			Executable: opts.Target.Command,
 			ExtraArgs:  opts.Target.Args,
 			CDPURL:     opts.CDPURL,
+			Running:    opts.Target.Running,
+			Profile:    opts.Profile,
+			Standalone: opts.Standalone,
+			TabScope:   opts.TabScope,
 		})
 	case "bidi":
+		var profDir string
+		if opts.Profile != nil {
+			profDir = opts.Profile.ProfileDir
+		}
 		browser, err = StartFirefoxBrowser(ctx, FirefoxOptions{
 			Label:      opts.Target.Label,
 			Executable: opts.Target.Command,
 			ExtraArgs:  opts.Target.Args,
+			ProfileDir: profDir,
+			Standalone: opts.Standalone,
 		})
 	case "applescript":
 		browser, err = StartSafariBrowser()

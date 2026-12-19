@@ -45,7 +45,10 @@ func main() {
 	viaFlag := flag.String("via", "", "transport: unix, localhost, all, tailscale, or tailcat")
 	portFlag := flag.Int("port", 0, "TCP port for localhost/all/tailscale/tailcat (0 = ephemeral)")
 	readOnly := flag.Bool("read-only", false, "start shared session in read-only mode (blocks all AI write endpoints)")
-	cdpURL := flag.String("cdp-url", "", "attach to an already-running Chromium CDP URL (e.g. http://127.0.0.1:9222)")
+	cdpURL := flag.String("cdp-url", "", "attach to an already-running Chromium CDP URL (http:// or ws://)")
+	browserProfile := flag.String("browser-profile", "", "existing browser profile name/dir (e.g. Default, Work)")
+	standalone := flag.Bool("standalone", false, "launch a standalone sandbox browser instead of attaching to your running browser")
+	tabsFlag := flag.String("tabs", "current", "shared browser tab scope: current, new, or all")
 	startNow := flag.Bool("start", false, "skip the setup picker and start sharing immediately")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 
@@ -87,14 +90,20 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	tabScope := parseTabScope(*tabsFlag)
 	var srv *share.Server
 	if *startNow {
+		var selProf *share.BrowserProfileOption
+		selProf = matchBrowserProfile(targets[defaultIdx].Profiles, *browserProfile)
 		srv, err = share.StartSession(ctx, share.LaunchOptions{
-			Target:   targets[defaultIdx],
-			Via:      viaKind,
-			Port:     port,
-			ReadOnly: ro,
-			CDPURL:   cdp,
+			Target:     targets[defaultIdx],
+			Via:        viaKind,
+			Port:       port,
+			ReadOnly:   ro,
+			CDPURL:     cdp,
+			Profile:    selProf,
+			Standalone: *standalone,
+			TabScope:   tabScope,
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hs:", err)
@@ -104,16 +113,22 @@ func main() {
 	}
 
 	m := ui.New(ctx, ui.Options{
-		Targets:    targets,
-		DefaultIdx: defaultIdx,
-		Via:        viaKind,
-		Port:       port,
-		ReadOnly:   ro,
-		CDPURL:     cdp,
-		Server:     srv,
-		Gate:       buildGate(cfg),
-		Recorder:   rec,
-		STT:        stt,
+		Targets: targets,
+		RefreshTargets: func() []share.TargetOption {
+			return share.AvailableTargets(cfg.Share.Browsers)
+		},
+		DefaultIdx:     defaultIdx,
+		Via:            viaKind,
+		Port:           port,
+		ReadOnly:       ro,
+		CDPURL:         cdp,
+		BrowserProfile: *browserProfile,
+		Standalone:     *standalone,
+		TabScope:       tabScope,
+		Server:         srv,
+		Gate:           buildGate(cfg),
+		Recorder:       rec,
+		STT:            stt,
 	})
 	p := tea.NewProgram(m)
 	if _, err := p.Run(); err != nil {
@@ -159,6 +174,36 @@ func findTargetIndex(targets []share.TargetOption, kind share.TargetKind) int {
 		}
 	}
 	return 0
+}
+
+func parseTabScope(raw string) share.TabScope {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "new":
+		return share.TabScopeNew
+	case "all":
+		return share.TabScopeAll
+	default:
+		return share.TabScopeCurrent
+	}
+}
+
+func matchBrowserProfile(profiles []share.BrowserProfileOption, want string) *share.BrowserProfileOption {
+	if len(profiles) == 0 {
+		return nil
+	}
+	want = strings.TrimSpace(want)
+	if want == "" {
+		cp := profiles[0]
+		return &cp
+	}
+	for _, p := range profiles {
+		if strings.EqualFold(p.Label, want) || strings.EqualFold(p.ProfileDir, want) || strings.Contains(strings.ToLower(p.Label), strings.ToLower(want)) {
+			cp := p
+			return &cp
+		}
+	}
+	cp := profiles[0]
+	return &cp
 }
 
 func buildGate(cfg config.Config) *gate.Gate {

@@ -78,6 +78,40 @@ func TestSetupPickerTogglesTargetsViaAndAccess(t *testing.T) {
 	if !strings.Contains(view, "Firefox") || !strings.Contains(view, "tailcat") {
 		t.Fatalf("setup view missing Firefox/tailcat:\n%s", view)
 	}
+
+	// Test browser profile cycling [p], standalone toggle [o], and tab scope cycling [m].
+	m2 := New(context.Background(), Options{
+		Targets: []share.TargetOption{
+			{
+				Key: "1", Kind: share.TargetChrome, Label: "Chrome", Protocol: "cdp", Available: true,
+				Running: share.RunningBrowserStatus{Running: true, Debuggable: true},
+				Profiles: []share.BrowserProfileOption{
+					{Label: "Work (Profile 1)", ProfileDir: "Profile 1", LastUsed: true},
+					{Label: "Personal (Default)", ProfileDir: "Default"},
+				},
+			},
+		},
+	})
+	m2.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	if !strings.Contains(m2.View().Content, "Work (Profile 1)") || !strings.Contains(m2.View().Content, "●live") {
+		t.Fatalf("expected live Chrome + profile in view:\n%s", m2.View().Content)
+	}
+	m2.Update(tea.KeyPressMsg{Text: "p"})
+	if m2.profileIdx[share.TargetChrome] != 1 {
+		t.Fatalf("expected profile cycled to 1, got %d", m2.profileIdx[share.TargetChrome])
+	}
+	m2.Update(tea.KeyPressMsg{Text: "o"})
+	if !m2.standalone {
+		t.Fatal("expected standalone toggled on")
+	}
+	m2.Update(tea.KeyPressMsg{Text: "m"})
+	if m2.tabScope != share.TabScopeNew {
+		t.Fatalf("expected tabScope=new, got %v", m2.tabScope)
+	}
+	m2.Update(tea.KeyPressMsg{Text: "m"})
+	if m2.tabScope != share.TabScopeAll {
+		t.Fatalf("expected tabScope=all, got %v", m2.tabScope)
+	}
 }
 
 func TestSessionReadOnlyToggleSafetyGateAndEmergencyEsc(t *testing.T) {
