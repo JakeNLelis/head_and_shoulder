@@ -104,6 +104,22 @@ func (m *Manager) ResizeAll(width, height int) {
 	}
 }
 
+// InterruptAll sends Interrupt() to every running controlled agent.
+func (m *Manager) InterruptAll() (int, error) {
+	var firstErr error
+	n := 0
+	for _, c := range m.All() {
+		if !c.Running() {
+			continue
+		}
+		n++
+		if err := c.Interrupt(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return n, firstErr
+}
+
 // CloseAll closes every registered controlled agent.
 func (m *Manager) CloseAll() {
 	for _, c := range m.All() {

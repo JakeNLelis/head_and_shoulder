@@ -139,7 +139,7 @@ func runCmd(args []string) {
 	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg), Controller: mgr,
+		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg),
 	})
 	p := tea.NewProgram(m)
 

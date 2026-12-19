@@ -118,6 +118,82 @@ func TestInputBarSendAndInterrupt(t *testing.T) {
 	}
 }
 
+func TestRouterGateCountdownAndDoubleEsc(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	curTime := now
+
+	a1 := &fakeControlled{key: "pty:alpha:1", name: "alpha", parser: "none", dir: dir, started: now, running: true}
+	a2 := &fakeControlled{key: "pty:beta:2", name: "beta", parser: "none", dir: dir, started: now.Add(time.Second), running: true}
+	mgr := agent.NewManager()
+	mgr.Add(a1)
+	mgr.Add(a2)
+
+	m := New(repo.Open(dir), nil, Options{Since: time.Hour, Controller: mgr})
+	m.clock = func() time.Time { return curTime }
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.Update(Snapshot(watch.Snapshot{}))
+
+	// Tag routing sends to A2 even while A1 is focused.
+	m.pin(0)
+	m.SubmitInput("A2, add parser tests", false)
+	if len(a2.sent) != 1 || a2.sent[0] != "add parser tests" || len(a1.sent) != 0 {
+		t.Fatalf("tag route failed: a1=%v a2=%v", a1.sent, a2.sent)
+	}
+
+	// Instant command "focus 2" switches focus to A2.
+	m.SubmitInput("focus 2", false)
+	if m.tag(m.focusIndex()) != "A2" {
+		t.Fatalf("focus 2 focused %s, want A2", m.tag(m.focusIndex()))
+	}
+
+	// Destructive instruction opens safety gate modal and does NOT send yet.
+	m.SubmitInput("A1, delete production database", false)
+	if m.pendingGate == nil || len(a1.sent) != 0 {
+		t.Fatalf("expected pendingGate, got %+v sent=%v", m.pendingGate, a1.sent)
+	}
+	frame := sgrRe.ReplaceAllString(checkFrame(t, m, 120, 30, "gate-modal"), "")
+	if !strings.Contains(frame, "SAFETY GATE") || !strings.Contains(frame, "delete production database") {
+		t.Fatalf("gate modal missing expected content:\n%s", frame)
+	}
+
+	// Countdown expiry cancels automatically (no answer = cancel).
+	id := m.pendingGate.id
+	curTime = curTime.Add(6 * time.Second)
+	m.Update(gateTickMsg(id))
+	if m.pendingGate != nil || len(a1.sent) != 0 {
+		t.Fatalf("timeout did not cancel gate: pending=%+v sent=%v", m.pendingGate, a1.sent)
+	}
+
+	// Explicit confirmation ('y') sends the gated instruction.
+	m.SubmitInput("A1, deploy to staging", false)
+	if m.pendingGate == nil {
+		t.Fatal("expected pendingGate for deploy")
+	}
+	m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if m.pendingGate != nil || len(a1.sent) != 1 || a1.sent[0] != "deploy to staging" {
+		t.Fatalf("confirm failed: pending=%+v sent=%v", m.pendingGate, a1.sent)
+	}
+
+	// Two Esc presses more than 1s apart do NOT trigger emergency stop.
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	curTime = curTime.Add(1500 * time.Millisecond)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if a1.interrupted != 0 || a2.interrupted != 0 {
+		t.Fatalf("slow double-esc triggered emergency stop: a1=%d a2=%d", a1.interrupted, a2.interrupted)
+	}
+
+	// Two Esc presses within 1s trigger emergency stop on ALL controllable agents.
+	curTime = curTime.Add(400 * time.Millisecond)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if a1.interrupted != 1 || a2.interrupted != 1 {
+		t.Fatalf("double-esc within 1s did not stop all agents: a1=%d a2=%d", a1.interrupted, a2.interrupted)
+	}
+	if m.flash == nil || !strings.Contains(m.flash.text, "EMERGENCY STOP") {
+		t.Fatalf("emergency stop flash = %+v", m.flash)
+	}
+}
+
 func TestWatchOnlyRejectsControlCleanly(t *testing.T) {
 	m, _ := fixture(t) // Controller is nil (watch-only)
 	m.key("i")

@@ -197,3 +197,32 @@ func TestParseAgentProfileErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestParseGateConfig(t *testing.T) {
+	c, err := Parse([]byte(`
+[gate]
+countdown = "7s"
+keywords = ["delete", "force push", "deploy"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Gate.Countdown == nil || *c.Gate.Countdown != 7*time.Second {
+		t.Fatalf("countdown: %v", c.Gate.Countdown)
+	}
+	if c.Gate.Keywords == nil || !reflect.DeepEqual(*c.Gate.Keywords, []string{"delete", "force push", "deploy"}) {
+		t.Fatalf("keywords: %v", c.Gate.Keywords)
+	}
+
+	bad := map[string]string{
+		"[gate]\ncountdown = \"0s\"":    "line 2: countdown: write a positive duration",
+		"[gate]\nkeywords = \"delete\"": "line 2: keywords: write an array of strings",
+		"[gate]\nunknown = \"x\"":       "line 2: unknown gate setting",
+	}
+	for in, want := range bad {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%q: got %v, want prefix %q", in, err, want)
+		}
+	}
+}

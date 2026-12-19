@@ -45,6 +45,12 @@ type AgentProfile struct {
 	VerifiedOS      *string
 }
 
+// GateConfig holds optional settings from the [gate] table in config.toml.
+type GateConfig struct {
+	Countdown *time.Duration
+	Keywords  *[]string
+}
+
 // Config is the content of the config file. The settings before the first
 // table are the defaults of the flags. A nil pointer is a setting that the
 // file does not set.
@@ -52,6 +58,7 @@ type Config struct {
 	Path   string
 	Keys   []Binding
 	Agents map[string]AgentProfile
+	Gate   GateConfig
 
 	Since    *time.Duration
 	All      *bool
@@ -128,7 +135,7 @@ func Parse(b []byte) (Config, error) {
 			table = strings.TrimSpace(s[1:end])
 			agentName = ""
 			switch {
-			case table == "keys":
+			case table == "keys", table == "gate":
 			case strings.HasPrefix(table, "agents."):
 				an := strings.TrimSpace(strings.TrimPrefix(table, "agents."))
 				if !bareKey.MatchString(an) {
@@ -142,7 +149,7 @@ func Parse(b []byte) (Config, error) {
 					c.Agents[agentName] = AgentProfile{Name: agentName, Line: n}
 				}
 			default:
-				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys] and [agents.<name>]", n, table)
+				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], and [agents.<name>]", n, table)
 			}
 			continue
 		}
@@ -162,6 +169,12 @@ func Parse(b []byte) (Config, error) {
 				return c, fmt.Errorf("line %d: %s: %v", n, name, err)
 			}
 			c.Keys = append(c.Keys, Binding{Action: name, Keys: vals, Line: n})
+			continue
+		}
+		if table == "gate" {
+			if err := c.Gate.set(name, rest); err != nil {
+				return c, fmt.Errorf("line %d: %s", n, err)
+			}
 			continue
 		}
 		if agentName != "" {
@@ -288,6 +301,44 @@ func (p *AgentProfile) set(name, raw string) error {
 		return setStr(&p.VerifiedOS)
 	}
 	return fmt.Errorf("unknown agent profile setting %q. The settings are %s", name, strings.Join(agentSettings, ", "))
+}
+
+var gateSettings = []string{"countdown", "keywords"}
+
+func (g *GateConfig) set(name, raw string) error {
+	switch name {
+	case "countdown":
+		if raw == "" {
+			return fmt.Errorf("countdown: the value is missing")
+		}
+		v, rest, err := str(raw)
+		if err != nil {
+			return fmt.Errorf("countdown: %v", err)
+		}
+		if !isComment(rest) {
+			return fmt.Errorf("countdown: there is text after the value")
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf(`countdown: write a positive duration such as "5s" or "10s"`)
+		}
+		g.Countdown = &d
+		return nil
+	case "keywords":
+		if raw == "" {
+			return fmt.Errorf("keywords: the value is missing")
+		}
+		if raw[0] != '[' {
+			return fmt.Errorf(`keywords: write an array of strings, for example ["delete", "deploy"]`)
+		}
+		vals, err := values(raw)
+		if err != nil {
+			return fmt.Errorf("keywords: %v", err)
+		}
+		g.Keywords = &vals
+		return nil
+	}
+	return fmt.Errorf("unknown gate setting %q. The settings are %s", name, strings.Join(gateSettings, ", "))
 }
 
 // boolean reads true or false at the start of s and returns the rest of s.

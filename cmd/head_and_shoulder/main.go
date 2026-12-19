@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/JakeNLelis/head_and_shoulder/internal/config"
+	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
 	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
 	"github.com/JakeNLelis/head_and_shoulder/internal/ui"
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
@@ -87,7 +88,7 @@ func main() {
 	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg),
+		Keys: keys, Editor: editor(cfg), Gate: buildGate(cfg),
 	})
 	p := tea.NewProgram(m)
 
@@ -145,6 +146,19 @@ func dirOf(args []string) (string, error) {
 		return args[0], nil
 	}
 	return "", fmt.Errorf("give one directory, not %d: %s", len(args), strings.Join(args, " "))
+}
+
+// buildGate constructs the safety gate from config.toml [gate] overrides.
+func buildGate(cfg config.Config) *gate.Gate {
+	var kws []string
+	if cfg.Gate.Keywords != nil {
+		kws = *cfg.Gate.Keywords
+	}
+	var countdown time.Duration
+	if cfg.Gate.Countdown != nil {
+		countdown = *cfg.Gate.Countdown
+	}
+	return gate.New(kws, countdown)
 }
 
 // loadConfig reads the config file. It stops the program on an error.

@@ -236,6 +236,11 @@ func (a *PTYAgent) Interrupt() error {
 	return a.writeBytes([]byte(a.profile.Interrupt))
 }
 
+// SupportsApprove reports whether the profile configures approve/deny keys.
+func (a *PTYAgent) SupportsApprove() bool {
+	return a.profile.ApproveYes != "" || a.profile.ApproveNo != ""
+}
+
 // Approve writes the profile's approve_yes or approve_no bytes into the PTY.
 // If the profile defines no key for the requested choice, it returns
 // ErrUnsupported.

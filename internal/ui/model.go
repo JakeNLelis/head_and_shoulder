@@ -14,6 +14,7 @@ import (
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
+	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
 	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
@@ -28,6 +29,7 @@ type Options struct {
 	Keys       *Keymap        // nil for the default keys
 	Editor     string         // the command that opens a file, such as "nvim"
 	Controller *agent.Manager // nil for watch-only mode
+	Gate       *gate.Gate     // nil for default safety gate
 }
 
 // Model is the Bubble Tea model of the TUI.
@@ -36,6 +38,7 @@ type Model struct {
 	repo    *repo.Repo
 	watcher *watch.Watcher
 	ctrl    *agent.Manager
+	gate    *gate.Gate
 	matched map[string]agent.Controlled
 	theme   Theme
 	keys    *Keymap
@@ -43,10 +46,14 @@ type Model struct {
 	helpTab [][2]string // the rows of the help screen
 	w, h    int
 	now     time.Time
+	clock   func() time.Time
 
-	inputMode bool
-	inputBuf  []rune
-	inputCur  int
+	inputMode   bool
+	inputBuf    []rune
+	inputCur    int
+	pendingGate *pendingGate
+	gateID      int
+	lastEsc     time.Time
 
 	full   watch.Snapshot // the last snapshot of the watcher
 	snap   watch.Snapshot // the agents in view
@@ -176,8 +183,12 @@ func New(r *repo.Repo, w *watch.Watcher, opt Options) *Model {
 	if keys == nil {
 		keys, _ = NewKeymap(nil)
 	}
+	g := opt.Gate
+	if g == nil {
+		g = gate.New(nil, 0)
+	}
 	return &Model{
-		opt: opt, repo: r, watcher: w, ctrl: opt.Controller, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
+		opt: opt, repo: r, watcher: w, ctrl: opt.Controller, gate: g, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
 		follow: true, auto: true, all: opt.All, hideDone: opt.HideDone, splits: opt.Splits, inline: !opt.Signs,
 		ftop: map[string]ftop{}, sweeps: map[string]*sweep{}, lastRead: map[string]string{},
 		edits: map[string][2]int{}, rows: map[string]*rowCache{}, hl: map[string]*highlighted{},
@@ -245,10 +256,15 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.hl[msg.path] = &highlighted{version: msg.version, lang: msg.lang, lines: msg.lines}
 		}
 	case tea.KeyPressMsg:
+		if m.pendingGate != nil {
+			return m, m.handleGateKey(msg.String())
+		}
 		if m.inputMode {
 			return m, m.handleInputKey(msg)
 		}
 		return m, m.key(msg.String())
+	case gateTickMsg:
+		return m, m.handleGateTick(int(msg))
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			for i := len(m.zones) - 1; i >= 0; i-- {
@@ -1260,6 +1276,11 @@ func (m *Model) flashNote(text string, c Color) tea.Cmd {
 func (m *Model) key(k string) tea.Cmd {
 	if k == "ctrl+c" {
 		return tea.Quit
+	}
+	if k == "esc" {
+		if cmd, stopped := m.checkEmergencyEsc(); stopped {
+			return cmd
+		}
 	}
 	if m.help {
 		if a := m.keys.seqs[k]; k == "esc" || a == actHelp || a == actQuit {

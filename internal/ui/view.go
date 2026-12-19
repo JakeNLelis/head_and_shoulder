@@ -61,6 +61,9 @@ func (m *Model) View() tea.View {
 	if m.help {
 		m.drawHelp(c)
 	}
+	if m.pendingGate != nil {
+		m.drawGateModal(c)
+	}
 	v.Content = c.render()
 	return v
 }
@@ -1250,6 +1253,8 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 	modeC := defColor
 	mode := "NORMAL"
 	switch {
+	case m.pendingGate != nil:
+		mode, modeC = "CONFIRM", t.Del()
 	case m.inputMode:
 		mode, modeC = "INPUT", t.Key()
 	case fol:
