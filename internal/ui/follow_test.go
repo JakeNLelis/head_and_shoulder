@@ -74,7 +74,7 @@ func TestShellEditMovesFocus(t *testing.T) {
 		t.Fatalf("focus: got %s, want A2", got)
 	}
 	m.prepare()
-	if p := m.poss[1]; !p.ok || p.file != path || p.line != 3 || !p.editing {
+	if p := m.poss[1]; !p.ok || r.Rel(p.file) != r.Rel(path) || p.line != 3 || !p.editing {
 		t.Fatalf("position of A2: %+v", p)
 	}
 	if m.msg.text != "→ A2 beta edits a.txt" {

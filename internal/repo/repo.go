@@ -70,16 +70,43 @@ type Change struct {
 // without a baseline from the last commit.
 func Open(dir string) *Repo {
 	dir, _ = filepath.Abs(dir)
+	dir = canonicalPath(dir)
 	r := &Repo{
 		Root: dir, files: map[string]*File{}, first: map[string][]string{}, tops: map[string]string{},
 		sh: &shared{others: map[string]bool{}},
 	}
 	if out, err := git(dir, "rev-parse", "--show-toplevel"); err == nil {
-		r.Root = filepath.Clean(filepath.FromSlash(strings.TrimSpace(out)))
+		r.Root = canonicalPath(strings.TrimSpace(out))
 		r.Git = true
 	}
 	r.Name = filepath.Base(r.Root)
 	return r
+}
+
+// canonicalPath resolves symlinks and Windows 8.3 short paths so paths
+// returned by git compare equal to unexpanded paths (such as /var vs
+// /private/var on macOS, or RUNNER~1 vs runneradmin on Windows).
+func canonicalPath(p string) string {
+	p = filepath.Clean(filepath.FromSlash(p))
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	var tail []string
+	cur := p
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				r = filepath.Join(r, tail[i])
+			}
+			return r
+		}
+	}
 }
 
 func git(dir string, args ...string) (string, error) {
@@ -296,6 +323,7 @@ func (r *Repo) Apply(st State) {
 // "" outside git. In the project, a .git between the file and Root marks
 // the top level of a submodule or a nested repository.
 func (r *Repo) repoTop(path string) string {
+	path = canonicalPath(path)
 	if !r.Inside(path) {
 		return r.topOf(filepath.Dir(path))
 	}
@@ -322,7 +350,7 @@ func (r *Repo) topOf(dir string) string {
 	}
 	t := ""
 	if out, err := git(dir, "rev-parse", "--show-toplevel"); err == nil {
-		t = filepath.Clean(filepath.FromSlash(strings.TrimSpace(out)))
+		t = canonicalPath(strings.TrimSpace(out))
 	}
 	r.tops[dir] = t
 	return t
@@ -331,17 +359,28 @@ func (r *Repo) topOf(dir string) string {
 // Rel returns path relative to the root, or the path itself when it is
 // outside the root.
 func (r *Repo) Rel(path string) string {
-	path = filepath.Clean(path)
-	if rel, err := filepath.Rel(r.Root, path); err == nil && !strings.HasPrefix(rel, "..") {
+	clean := filepath.Clean(path)
+	if rel, err := filepath.Rel(r.Root, clean); err == nil && !strings.HasPrefix(rel, "..") {
 		return rel
+	}
+	if canon := canonicalPath(clean); canon != clean {
+		if rel, err := filepath.Rel(r.Root, canon); err == nil && !strings.HasPrefix(rel, "..") {
+			return rel
+		}
 	}
 	return path
 }
 
 // Inside reports whether path is in the project.
 func (r *Repo) Inside(path string) bool {
-	path = filepath.Clean(path)
-	return path == r.Root || strings.HasPrefix(path, r.Root+string(filepath.Separator))
+	clean := filepath.Clean(path)
+	if clean == r.Root || strings.HasPrefix(clean, r.Root+string(filepath.Separator)) {
+		return true
+	}
+	if canon := canonicalPath(clean); canon != clean {
+		return canon == r.Root || strings.HasPrefix(canon, r.Root+string(filepath.Separator))
+	}
+	return false
 }
 
 const (
@@ -500,7 +539,7 @@ func (r *Repo) baseline(path string, f *File) ([]string, bool) {
 			r.sh.others[top] = true
 			r.sh.mu.Unlock()
 		}
-		rel, _ := filepath.Rel(top, path)
+		rel, _ := filepath.Rel(top, canonicalPath(path))
 		// --filters gives the content in the form of the work tree, with the
 		// end-of-line conversion of the repository. Git LFS gives the pointer
 		// and does not download the file.

@@ -698,7 +698,7 @@ func (m *Model) shellAgent(p string, at time.Time) int {
 			if e.Time.Before(at.Add(-2 * time.Minute)) {
 				break
 			}
-			if e.Kind == watch.KindEdit && e.File == p {
+			if e.Kind == watch.KindEdit && (e.File == p || m.repo.Rel(e.File) == m.repo.Rel(p)) {
 				return -1
 			}
 			if e.Kind != watch.KindRun || e.Time.After(at.Add(time.Second)) {

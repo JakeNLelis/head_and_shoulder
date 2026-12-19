@@ -36,8 +36,9 @@ type source interface {
 
 // Watcher polls the session logs of all supported agents.
 type Watcher struct {
-	opt      Options
-	sources  []source
+	opt       Options
+	canonRoot string
+	sources   []source
 	sessions map[string]*session
 	// parked holds the sessions with no event in the Since period. The
 	// watcher does not poll them. A scan moves a session back when its log
@@ -61,8 +62,12 @@ const (
 
 // New creates a watcher for the project in opt.Root.
 func New(opt Options) *Watcher {
-	opt.Root = filepath.Clean(opt.Root)
-	w := &Watcher{opt: opt, reload: make(chan struct{}, 1), scope: make(chan bool, 1)}
+	opt.Root = filepath.Clean(filepath.FromSlash(opt.Root))
+	canon := opt.Root
+	if r, err := filepath.EvalSymlinks(opt.Root); err == nil {
+		canon = r
+	}
+	w := &Watcher{opt: opt, canonRoot: canon, reload: make(chan struct{}, 1), scope: make(chan bool, 1)}
 	w.init()
 	return w
 }
@@ -253,7 +258,16 @@ func (w *Watcher) inRoot(dir string) bool {
 		return true
 	}
 	dir = filepath.Clean(filepath.FromSlash(dir))
-	return dir == w.opt.Root || strings.HasPrefix(dir, w.opt.Root+string(filepath.Separator))
+	if dir == w.opt.Root || strings.HasPrefix(dir, w.opt.Root+string(filepath.Separator)) {
+		return true
+	}
+	if dir == w.canonRoot || strings.HasPrefix(dir, w.canonRoot+string(filepath.Separator)) {
+		return true
+	}
+	if r, err := filepath.EvalSymlinks(dir); err == nil && r != dir {
+		return r == w.canonRoot || strings.HasPrefix(r, w.canonRoot+string(filepath.Separator))
+	}
+	return false
 }
 
 // elsewhere returns the number of sessions of other projects.
