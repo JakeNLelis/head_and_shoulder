@@ -7,9 +7,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
-
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
 func TestTmuxAgentSendInterruptApproveAndClose(t *testing.T) {
@@ -22,12 +19,12 @@ func TestTmuxAgentSendInterruptApproveAndClose(t *testing.T) {
 	prof := Profile{
 		Name:       "alpha",
 		Command:    "alpha",
-		LogParser:  "codex",
 		Paste:      PasteBracketed,
 		Submit:     "\r",
 		Interrupt:  "\x1b",
 		ApproveYes: "y",
 		ApproveNo:  "n",
+		BuiltIn:    true,
 	}
 	a, err := NewTmuxAgent("%7", prof, TmuxOptions{Dir: "/work/repo", Runner: runner})
 	if err != nil {
@@ -79,7 +76,6 @@ func TestTmuxAgentSendInterruptApproveAndClose(t *testing.T) {
 		}
 	}
 
-	// Raw paste profile without approve keys.
 	rawProf := GenericProfile("beta", nil)
 	calls = nil
 	b, err := NewTmuxAgent("%8", rawProf, TmuxOptions{Dir: "/work/repo", Runner: runner})
@@ -108,7 +104,7 @@ func TestTmuxAgentSendInterruptApproveAndClose(t *testing.T) {
 	}
 }
 
-func TestDiscoverAndAttachTmuxUpgradesWatchedSession(t *testing.T) {
+func TestDiscoverAndAttachTmux(t *testing.T) {
 	root := t.TempDir()
 	other := t.TempDir()
 
@@ -130,26 +126,5 @@ func TestDiscoverAndAttachTmuxUpgradesWatchedSession(t *testing.T) {
 	}
 	if attached[0].Name() != "codex" || attached[0].Tier() != 1 {
 		t.Fatalf("attached[0] = %q tier=%d", attached[0].Name(), attached[0].Tier())
-	}
-
-	// Verify Manager.MatchWatched attaches this TmuxAgent even to an older
-	// watched session that started 10 minutes before head_and_shoulder ran.
-	mgr := NewManager()
-	mgr.Add(attached[0])
-	oldStart := time.Now().Add(-10 * time.Minute)
-	watched := []watch.Agent{{
-		Key:     "codex:old-session",
-		Source:  "codex",
-		Name:    "Codex",
-		Cwd:     root,
-		Started: oldStart,
-		Updated: oldStart.Add(time.Minute),
-	}}
-	matched, unmatched := mgr.MatchWatched(watched)
-	if len(unmatched) != 0 {
-		t.Fatalf("expected tmux agent to match watched session, unmatched=%d", len(unmatched))
-	}
-	if matched["codex:old-session"] != attached[0] {
-		t.Fatalf("matched = %#v, want codex:old-session -> tmux agent", matched)
 	}
 }

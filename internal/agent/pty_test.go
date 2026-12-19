@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/term"
-
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
 // TestPTYHelperProcess is not a standalone test; it is invoked as a child
@@ -190,62 +188,3 @@ func TestPTYControlTwoProfiles(t *testing.T) {
 		}
 	})
 }
-
-func TestManagerMatchWatched(t *testing.T) {
-	dir := t.TempDir()
-	now := time.Now()
-
-	fakeA := &stubControlled{key: "pty:codex:1", name: "codex", parser: "codex", dir: dir, started: now, running: true}
-	fakeB := &stubControlled{key: "pty:aider:2", name: "aider", parser: "none", dir: dir, started: now, running: true}
-
-	mgr := NewManager()
-	mgr.Add(fakeA)
-	mgr.Add(fakeB)
-
-	watched := []watch.Agent{
-		{Key: "codex:old", Source: "codex", Name: "codex", Cwd: dir, Started: now.Add(-time.Hour), Updated: now.Add(-time.Hour)},
-		{Key: "codex:live", Source: "codex", Name: "codex", Cwd: dir, Started: now.Add(time.Second), Updated: now.Add(2 * time.Second)},
-		{Key: "claude:ext", Source: "claude", Name: "claude", Cwd: dir, Started: now, Updated: now},
-	}
-
-	matched, unmatched := mgr.MatchWatched(watched)
-	if matched["codex:live"] != fakeA {
-		t.Fatalf("expected codex:live to match fakeA, got %v", matched)
-	}
-	if _, ok := matched["codex:old"]; ok {
-		t.Fatal("old session must not match newly started PTY agent")
-	}
-	if len(unmatched) != 1 || unmatched[0] != fakeB {
-		t.Fatalf("expected fakeB unmatched (tier 2), got %v", unmatched)
-	}
-}
-
-type stubControlled struct {
-	key     string
-	id      string
-	name    string
-	parser  string
-	dir     string
-	started time.Time
-	running bool
-}
-
-func (s *stubControlled) ID() string              { return s.id }
-func (s *stubControlled) SetID(id string)         { s.id = id }
-func (s *stubControlled) Name() string            { return s.name }
-func (s *stubControlled) Tier() int               { if s.parser != "" && s.parser != "none" { return 1 }; return 2 }
-func (s *stubControlled) Send(string) error       { return nil }
-func (s *stubControlled) Interrupt() error        { return nil }
-func (s *stubControlled) Approve(bool) error      { return ErrUnsupported }
-func (s *stubControlled) Key() string             { return s.key }
-func (s *stubControlled) Dir() string             { return s.dir }
-func (s *stubControlled) StartedAt() time.Time    { return s.started }
-func (s *stubControlled) LogParser() string       { return s.parser }
-func (s *stubControlled) Resize(int, int) error   { return nil }
-func (s *stubControlled) Running() bool           { return s.running }
-func (s *stubControlled) Done() <-chan struct{}   { ch := make(chan struct{}); close(ch); return ch }
-func (s *stubControlled) OutputSnapshot() string                            { return "" }
-func (s *stubControlled) LastOutputTime() time.Time                         { return time.Time{} }
-func (s *stubControlled) RecordFileChange(string, time.Time, bool)          {}
-func (s *stubControlled) WatchSnapshot(now time.Time) watch.Agent           { return watch.Agent{Key: s.key, Name: s.name, Cwd: s.dir, Started: s.started, Updated: s.started} }
-func (s *stubControlled) Close() error                                      { return nil }

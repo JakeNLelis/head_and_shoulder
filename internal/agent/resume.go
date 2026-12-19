@@ -10,9 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch/generic"
 )
 
 var resumeSeq atomic.Uint64
@@ -42,17 +39,17 @@ type ResumeAgent struct {
 	dir     string
 	started time.Time
 	runner  ResumeRunner
-	tracker *generic.Tracker
 
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	id      string
-	busy    bool
-	closed  bool
-	outBuf  []byte
-	done    chan struct{}
+	mu         sync.Mutex
+	id         string
+	busy       bool
+	closed     bool
+	outBuf     []byte
+	lastOutput time.Time
+	done       chan struct{}
 }
 
 // ParseResumeTemplate splits a profile's resume_command template into an
@@ -82,8 +79,6 @@ func ParseResumeTemplate(tmpl, text string) (string, []string, error) {
 	return tokens[0], tokens[1:], nil
 }
 
-// splitTemplate splits s into argv tokens respecting single quotes, double
-// quotes, and backslash escapes outside single quotes.
 func splitTemplate(s string) ([]string, error) {
 	var tokens []string
 	var cur strings.Builder
@@ -166,18 +161,16 @@ func StartResume(ctx context.Context, profile Profile, opts ResumeOptions) (*Res
 		now = opts.Clock()
 	}
 	key := fmt.Sprintf("resume:%s:%d", profile.Name, resumeSeq.Add(1))
-	a := &ResumeAgent{
+	return &ResumeAgent{
 		key:     key,
 		profile: profile,
 		dir:     opts.Dir,
 		started: now,
 		runner:  runner,
-		tracker: generic.NewTracker(key, profile.Name, opts.Dir, now),
 		ctx:     rctx,
 		cancel:  cancel,
 		done:    make(chan struct{}),
-	}
-	return a, nil
+	}, nil
 }
 
 func defaultResumeRunner(ctx context.Context, dir, name string, args []string, out io.Writer) error {
@@ -194,9 +187,7 @@ func defaultResumeRunner(ctx context.Context, dir, name string, args []string, o
 	return cmd.Run()
 }
 
-type resumeWriter struct {
-	a *ResumeAgent
-}
+type resumeWriter struct{ a *ResumeAgent }
 
 func (w resumeWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
@@ -212,8 +203,8 @@ func (a *ResumeAgent) recordOutput(p []byte) {
 	if len(a.outBuf) > maxOutputBytes {
 		a.outBuf = append([]byte(nil), a.outBuf[len(a.outBuf)-maxOutputBytes:]...)
 	}
+	a.lastOutput = time.Now()
 	a.mu.Unlock()
-	a.tracker.WriteOutput(p, time.Now())
 }
 
 func (a *ResumeAgent) ID() string {
@@ -228,15 +219,12 @@ func (a *ResumeAgent) SetID(id string) {
 	a.mu.Unlock()
 }
 
-func (a *ResumeAgent) Key() string          { return a.key }
-func (a *ResumeAgent) Name() string         { return a.profile.Name }
-func (a *ResumeAgent) Tier() int            { return a.profile.Tier() }
-func (a *ResumeAgent) Dir() string          { return a.dir }
-func (a *ResumeAgent) StartedAt() time.Time { return a.started }
-func (a *ResumeAgent) LogParser() string    { return a.profile.LogParser }
-func (a *ResumeAgent) Resize(int, int) error {
-	return nil
-}
+func (a *ResumeAgent) Key() string           { return a.key }
+func (a *ResumeAgent) Name() string          { return a.profile.Name }
+func (a *ResumeAgent) Tier() int             { return a.profile.Tier() }
+func (a *ResumeAgent) Dir() string           { return a.dir }
+func (a *ResumeAgent) StartedAt() time.Time  { return a.started }
+func (a *ResumeAgent) Resize(int, int) error { return nil }
 
 func (a *ResumeAgent) Running() bool {
 	a.mu.Lock()
@@ -244,7 +232,6 @@ func (a *ResumeAgent) Running() bool {
 	return !a.closed
 }
 
-// Busy reports whether a non-interactive resume turn is currently executing.
 func (a *ResumeAgent) Busy() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -253,8 +240,6 @@ func (a *ResumeAgent) Busy() bool {
 
 func (a *ResumeAgent) Done() <-chan struct{} { return a.done }
 
-// Send starts a non-interactive resume turn in the background with text
-// substituted into the profile's resume_command template.
 func (a *ResumeAgent) Send(text string) error {
 	a.mu.Lock()
 	if a.closed {
@@ -290,16 +275,8 @@ func (a *ResumeAgent) Send(text string) error {
 	return nil
 }
 
-// Interrupt always returns ErrUnsupported because ResumeAgent runs
-// non-interactive turns and cannot interrupt a running turn.
-func (a *ResumeAgent) Interrupt() error {
-	return ErrUnsupported
-}
-
-// Approve always returns ErrUnsupported because ResumeAgent is non-interactive.
-func (a *ResumeAgent) Approve(bool) error {
-	return ErrUnsupported
-}
+func (a *ResumeAgent) Interrupt() error   { return ErrUnsupported }
+func (a *ResumeAgent) Approve(bool) error { return ErrUnsupported }
 
 func (a *ResumeAgent) OutputSnapshot() string {
 	a.mu.Lock()
@@ -307,13 +284,10 @@ func (a *ResumeAgent) OutputSnapshot() string {
 	return string(a.outBuf)
 }
 
-func (a *ResumeAgent) LastOutputTime() time.Time { return a.tracker.LastOutputTime() }
-func (a *ResumeAgent) RecordFileChange(path string, at time.Time, estimate bool) {
-	a.tracker.RecordFileChange(path, at, estimate)
-}
-
-func (a *ResumeAgent) WatchSnapshot(now time.Time) watch.Agent {
-	return a.tracker.Agent(now)
+func (a *ResumeAgent) LastOutputTime() time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lastOutput
 }
 
 func (a *ResumeAgent) Close() error {

@@ -10,7 +10,10 @@ import (
 
 func TestDefaultProfilesAreValidAndUnverified(t *testing.T) {
 	defs := DefaultProfiles()
-	for _, name := range []string{"claude", "codex", "gemini", "opencode", "omp"} {
+	if _, hasGemini := defs["gemini"]; hasGemini {
+		t.Fatal("gemini should not be in DefaultProfiles")
+	}
+	for _, name := range []string{"claude", "codex", "antigravity", "opencode", "omp"} {
 		p, ok := defs[name]
 		if !ok {
 			t.Fatalf("missing built-in profile %q", name)
@@ -24,6 +27,9 @@ func TestDefaultProfilesAreValidAndUnverified(t *testing.T) {
 		if p.Verified {
 			t.Errorf("default profile %q must start unverified until tested against real CLI", name)
 		}
+	}
+	if agy := defs["antigravity"]; agy.Command != "agy" {
+		t.Fatalf("antigravity command = %q, want agy", agy.Command)
 	}
 }
 
@@ -64,10 +70,10 @@ verified_os = "linux"
 [agents.aider]
 command = "aider"
 args = ["--no-auto-commits"]
-log_parser = "none"
 paste = "raw"
 submit = "\r"
 interrupt = "\u0003"
+install_linux = "pipx install aider-chat"
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -76,20 +82,18 @@ interrupt = "\u0003"
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Existing profile keeps untouched defaults while applying overrides.
 	codex := merged["codex"]
-	if codex.Command != "codex" || codex.LogParser != "codex" || codex.Submit != "\r" || codex.Interrupt != "\x1b" {
+	if codex.Command != "codex" || codex.Submit != "\r" || codex.Interrupt != "\x1b" {
 		t.Fatalf("codex defaults lost: %+v", codex)
 	}
 	if codex.Paste != PasteRaw || codex.ApproveYes != "Y" || !codex.Verified || codex.VerifiedVersion != "0.1.0" {
 		t.Fatalf("codex overrides not applied: %+v", codex)
 	}
-	// New open-source agent profile added purely via config.
 	aider, ok := merged["aider"]
 	if !ok {
 		t.Fatal("aider profile missing after merge")
 	}
-	if aider.Tier() != 2 || aider.Command != "aider" || !slices.Equal(aider.Args, []string{"--no-auto-commits"}) {
+	if aider.Tier() != 2 || aider.Command != "aider" || aider.InstallLinux != "pipx install aider-chat" || !slices.Equal(aider.Args, []string{"--no-auto-commits"}) {
 		t.Fatalf("aider profile: %+v", aider)
 	}
 }
@@ -100,9 +104,9 @@ func TestMergeProfilesValidationErrors(t *testing.T) {
 		want string
 	}{
 		{"[agents.x]\npaste = \"magic\"\n", "paste must be"},
-		{"[agents.x]\nlog_parser = \"unknown_parser\"\n", "unknown log_parser"},
 		{"[agents.x]\nsubmit = \"\"\n", "submit sequence must not be empty"},
 		{"[agents.x]\ninterrupt = \"\"\n", "interrupt sequence must not be empty"},
+		{"[agents.x]\nresume_command = \"x --last\"\n", "invalid resume_command"},
 	}
 	for _, tc := range cases {
 		cfg, err := config.Parse([]byte(tc.toml))

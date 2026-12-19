@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Head &amp; Shoulder · Documentation</title>
-<meta name="description" content="Watch any coding agent work and talk to it in real time. A cross-platform Go TUI for Claude Code, Codex, Gemini CLI, opencode, and any other CLI agent — with text and local Whisper voice control, safety gate, and double-Esc emergency stop.">
+<meta name="description" content="Share one isolated terminal or browser (Chrome, Firefox, Edge, Brave, Safari, custom) over Unix socket + SSH, localhost, LAN, Tailscale, or Tailcat — and instruct Antigravity, Claude Code, Codex, opencode, or any CLI agent by text or local Whisper voice.">
 <meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Head &amp; Shoulder · Cross-Platform Coding Agent TUI">
-<meta property="og:description" content="Watch any coding agent work and talk to it in real time by text or local Whisper voice. Pure Go, cross-platform (Linux, macOS, Windows), agent-agnostic.">
+<meta property="og:title" content="Head &amp; Shoulder · Isolated Agent Session Sharing &amp; Voice Control">
+<meta property="og:description" content="Share one isolated terminal or browser over Unix socket, localhost, LAN, Tailscale, or Tailcat and instruct any coding agent by text or local Whisper voice. Pure Go, cross-platform.">
 <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/logo/png/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1120,22 +1120,21 @@ footer {
             <a href="#introduction" class="active">Introduction</a>
             <ul class="nav-sub">
               <li><a href="#demo">Interactive Demo</a></li>
-              <li><a href="#tiers">Three-Tier Model</a></li>
+              <li><a href="#isolation">How Isolation Works</a></li>
             </ul>
           </li>
           <li><a href="#quickstart">Quickstart &amp; Install</a></li>
-          <li><a href="#wsl">WSL &amp; Cross-Platform</a></li>
+          <li><a href="#transports">Transports &amp; Remote SSH</a></li>
+          <li><a href="#browsers">Targets &amp; Browsers</a></li>
         </ul>
       </div>
 
       <div class="nav-group">
-        <div class="nav-group-title">Control &amp; Workflows</div>
+        <div class="nav-group-title">Control &amp; Voice</div>
         <ul class="nav-list">
-          <li><a href="#profiles">Agent Profiles</a></li>
+          <li><a href="#profiles">Agents &amp; Auto-Install</a></li>
           <li><a href="#voice">Voice Control</a></li>
           <li><a href="#safety">Router &amp; Safety Gate</a></li>
-          <li><a href="#workspace">Shared Workspace</a></li>
-          <li><a href="#forms">Form Filling (MCP)</a></li>
         </ul>
       </div>
 
@@ -1146,7 +1145,7 @@ footer {
           <li><a href="#config">Configuration</a></li>
           <li><a href="#keys">Keybindings</a></li>
           <li><a href="#support">Verification Matrix</a></li>
-          <li><a href="#security">Security &amp; Terms</a></li>
+          <li><a href="#security">Security &amp; WSL</a></li>
         </ul>
       </div>
     </nav>
@@ -1169,8 +1168,9 @@ footer {
       <div class="topbar-right">
         <nav class="topbar-links" aria-label="Top navigation">
           <a href="#introduction">Documentation</a>
+          <a href="#transports">Transports</a>
           <a href="#demo">Interactive Demo</a>
-          <a href="#support">Support Matrix</a>
+          <a href="#support">Verification</a>
         </nav>
         <span class="topbar-divider" aria-hidden="true"></span>
         <button class="icon-btn" id="themeToggle" aria-label="Toggle dark mode" title="Toggle light/dark theme">
@@ -1188,18 +1188,18 @@ footer {
     <main class="content">
       <!-- Introduction -->
       <section id="introduction">
-        <h1>Head &amp; Shoulder · Coding Agent Watch &amp; Control TUI</h1>
+        <h1>Head &amp; Shoulder · Isolated Agent Sharing &amp; Voice Control</h1>
         <h3>Introduction</h3>
         <p>
-          <strong>Head &amp; Shoulder</strong> (CLI command: <code>hs</code>) is a cross-platform, pure-Go terminal UI to watch and instruct any coding agent live in a shared workspace — by text or local Whisper voice.
+          <strong>Head &amp; Shoulder</strong> (CLI command: <code>hs</code>) shares <strong>one isolated terminal or browser</strong> with any local or remote coding agent — over a Unix socket (with <code>ssh -N -R</code>), localhost, LAN, Tailscale, or <strong>Tailcat</strong> — and lets you instruct your agent by text or local Whisper voice strictly inside that shared session.
         </p>
         <p>
-          Built as a fork of <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> (MIT) and borrowing voice, routing, safety-gate, and double-<code>Esc</code> ideas (zero code) from <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a> (MIT), it runs natively on <strong>Linux, macOS, and Windows</strong> with any mix of paid CLI agents and open-source agents.
+          Built in pure Go for <strong>Linux, macOS, and Windows</strong>, it pairs clean-room isolated session sharing (with Chrome, Firefox, Edge, Brave, Chromium, Safari, and custom browsers) with Freefall-inspired push-to-talk local Whisper voice, instant commands, a destructive-intent safety gate, consent-gated <code>[y/N]</code> agent auto-install, and a double-<code>Esc</code> emergency stop that both interrupts agents and locks the session <code>READ-ONLY</code>.
         </p>
 
         <div class="cta-row">
           <a class="btn-primary" href="#quickstart">Quickstart →</a>
-          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release</a>
+          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.1)</a>
           <a class="btn-secondary" href="#demo">Try Interactive Demo</a>
           <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a>
         </div>
@@ -1207,78 +1207,90 @@ footer {
         <div class="callout" role="note">
           <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v.5a.75.75 0 0 0 1.5 0v-.5ZM10 9.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 10 9.5Z" clip-rule="evenodd"/></svg>
           <p>
-            <strong>Zero credentials, zero telemetry, zero network listeners.</strong> <code>head_and_shoulder</code> never calls model APIs directly and never reads any agent's OAuth tokens or API keys. It spawns the official CLI you are already signed into and talks to its terminal. Pass <code>--read-only</code> to disable all control and never open the microphone.
+            <strong>Isolated by construction. Zero credentials touched. Zero telemetry.</strong> Agents can only see and act inside the single terminal or browser session you share — never your whole desktop or personal browser profile. Press <span class="keycap">r</span> at any moment for a live <code>403 READ-ONLY</code> kill-switch.
           </p>
         </div>
       </section>
 
       <!-- Interactive TUI Demo -->
       <section id="demo">
-        <h2>Interactive TUI Demo</h2>
+        <h2>Interactive Session &amp; Transport Demo</h2>
         <p>
-          Explore how <code>head_and_shoulder</code> tracks mixed-tier agents, routes typed or voice instructions, flags file conflicts, isolates worktrees, and gates destructive actions before they reach an agent.
+          Pick a share target, switch transports (including <code>unix socket + ssh -N -R</code> and <code>tailcat</code>), toggle <code>read-write</code> / <code>read-only</code>, or send a voice/text instruction through the Safety Gate.
         </p>
 
         <div class="demo-grid">
           <div class="demo-controls">
             <div>
-              <div class="demo-label">Focused Agent (click to switch)</div>
-              <div class="agent-picker" id="demoAgentPicker">
-                <button class="agent-btn active" data-agent="0">
-                  <span><span class="agent-dot" style="background:#ebb068"></span>A1 codex</span>
-                  <span class="tier-pill">T1</span>
+              <div class="demo-label">1. Share Target (keys 1–6)</div>
+              <div class="agent-picker" id="demoTargetPicker">
+                <button class="agent-btn active" data-target="terminal">
+                  <span><span class="agent-dot" style="background:#10b981"></span>[1] terminal</span>
+                  <span class="tier-pill">PTY</span>
                 </button>
-                <button class="agent-btn" data-agent="1">
-                  <span><span class="agent-dot" style="background:#6cc9c6"></span>A2 aider</span>
-                  <span class="tier-pill">T2</span>
+                <button class="agent-btn" data-target="chrome">
+                  <span><span class="agent-dot" style="background:#38bdf8"></span>[2] Chrome</span>
+                  <span class="tier-pill">CDP</span>
                 </button>
-                <button class="agent-btn" data-agent="2">
-                  <span><span class="agent-dot" style="background:#c098eb"></span>A3 claude</span>
-                  <span class="tier-pill">T3 · watch</span>
+                <button class="agent-btn" data-target="firefox">
+                  <span><span class="agent-dot" style="background:#f97316"></span>[3] Firefox</span>
+                  <span class="tier-pill">BiDi</span>
+                </button>
+                <button class="agent-btn" data-target="edge">
+                  <span><span class="agent-dot" style="background:#60a5fa"></span>[4] Edge / Brave</span>
+                  <span class="tier-pill">CDP</span>
                 </button>
               </div>
             </div>
 
             <div>
-              <div class="demo-label">Workspace Scenario</div>
-              <div class="scenario-pills" id="demoScenarios">
-                <button class="sc-btn active" data-sc="normal">Shared</button>
-                <button class="sc-btn" data-sc="conflict">⚠ Conflict</button>
-                <button class="sc-btn" data-sc="worktrees">--worktrees</button>
-                <button class="sc-btn" data-sc="voice">● REC Voice</button>
-                <button class="sc-btn" data-sc="readonly">--read-only</button>
+              <div class="demo-label">2. Transport Connection (u / h / * / t / k)</div>
+              <div class="scenario-pills" id="demoViaPicker">
+                <button class="sc-btn active" data-via="unix">[u] unix socket</button>
+                <button class="sc-btn" data-via="localhost">[h] localhost</button>
+                <button class="sc-btn" data-via="all">[*] LAN</button>
+                <button class="sc-btn" data-via="tailscale">[t] tailscale</button>
+                <button class="sc-btn" data-via="tailcat">[k] tailcat</button>
               </div>
             </div>
 
             <div>
-              <div class="demo-label">Send Instruction (live router + safety gate)</div>
+              <div class="demo-label">3. Access &amp; Voice Controls</div>
+              <div class="scenario-pills">
+                <button class="sc-btn active" id="demoRoBtn">[r] READ-WRITE</button>
+                <button class="sc-btn" id="demoVoiceBtn">[v] ● REC Voice</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="demo-label">4. Instruct Attached Agent (A1 antigravity)</div>
               <form class="demo-cmd-form" id="demoForm">
-                <input class="demo-input" id="demoInput" type="text" placeholder="A2, add parser tests" autocomplete="off">
+                <input class="demo-input" id="demoInput" type="text" placeholder="open staging and inspect tabs" autocomplete="off">
                 <button class="demo-send" type="submit">Send</button>
               </form>
               <div class="demo-quick" style="margin-top:8px">
-                <button type="button" data-sample="A2, add tests for router">A2, add tests</button>
-                <button type="button" data-sample="git push --force origin main">force push (gate)</button>
-                <button type="button" data-sample="stop all">stop all</button>
-                <button type="button" id="demoEscBtn">Esc ×2 stop</button>
+                <button type="button" data-sample="open https://staging.local and check login">open staging</button>
+                <button type="button" data-sample="submit the checkout form and pay">checkout &amp; pay (gate)</button>
+                <button type="button" id="demoEscBtn">Esc ×2 STOP</button>
               </div>
             </div>
           </div>
 
-          <div class="tui-screen" id="tuiScreen" aria-label="Interactive TUI preview">
+          <div class="tui-screen" id="tuiScreen" aria-label="Interactive Head & Shoulder TUI preview">
             <div class="tui-top">
-              <div><span class="tab-active" id="tuiTabFile">router.go +</span> <span style="margin-left:8px;color:#787168">gate.go</span></div>
-              <div id="tuiRepoTop">project · main  13:24:05</div>
+              <div><span class="tab-active" id="tuiHeaderLeft">Head &amp; Shoulder · misty-zebra-4a</span></div>
+              <div id="tuiHeaderRight">via unix</div>
             </div>
-            <div class="tui-body">
-              <div class="tui-side" id="tuiSidebar"></div>
-              <div class="tui-code-pane">
-                <div class="tui-winbar">
-                  <span id="tuiWinLeft"></span>
-                  <span id="tuiWinRight" style="color:#ebb068">editing</span>
-                </div>
-                <div class="tui-code" id="tuiCode"></div>
+            <div style="padding:12px 14px;border-bottom:1px solid #2d2925;background:#191715;font-size:11.5px;line-height:1.55">
+              <div style="color:#7fc486;word-break:break-all" id="tuiCurlLine"></div>
+              <div style="color:#9c9489;word-break:break-all;margin-top:4px" id="tuiForwardLine"></div>
+            </div>
+            <div style="padding:10px 14px;min-height:190px">
+              <div style="display:flex;justify-content:space-between;color:#9c9489;font-size:10.5px;letter-spacing:.05em;margin-bottom:8px">
+                <span id="tuiAuditTitle">LIVE AI ACTIVITY (ISOLATED TO TERMINAL)</span>
+                <span>A1 antigravity ●</span>
               </div>
+              <div id="tuiAuditList" style="display:flex;flex-direction:column;gap:4px;font-size:11.5px"></div>
             </div>
             <div class="tui-status" id="tuiStatus"></div>
             <div class="tui-msgbar" id="tuiMsgbar"></div>
@@ -1287,8 +1299,8 @@ footer {
             <div class="tui-gate-overlay" id="tuiGate">
               <div class="tui-gate-box">
                 <div class="tui-gate-title" id="gateTitle">SAFETY GATE · CONFIRM (5s)</div>
-                <div class="tui-gate-meta" id="gateMeta">Target: A1 codex · matched: force push</div>
-                <div class="tui-gate-text" id="gateText">git push --force origin main</div>
+                <div class="tui-gate-meta" id="gateMeta">Target: A1 antigravity · matched: submit, pay</div>
+                <div class="tui-gate-text" id="gateText">submit the checkout form and pay</div>
                 <div class="tui-gate-actions">
                   <button type="button" id="gateCancel">n / Esc Cancel</button>
                   <button type="button" class="confirm-btn" id="gateConfirm">y / Enter Confirm</button>
@@ -1299,34 +1311,34 @@ footer {
         </div>
       </section>
 
-      <!-- Three-Tier Model -->
-      <section id="tiers">
-        <h2>Three-Tier Agent-Agnostic Architecture</h2>
+      <!-- How Isolation Works -->
+      <section id="isolation">
+        <h2>How Isolated Session Sharing Works</h2>
         <p>
-          Core packages (<code>router</code>, <code>gate</code>, <code>voice</code>, <code>ui</code>, <code>config</code>, generic watcher) contain <strong>zero agent names</strong> — enforced by CI on every push. Every agent splits cleanly into <strong>Watch</strong> (how we see it) and <strong>Control</strong> (how we talk to it), surfaced via tier badges in the UI:
+          Instead of giving an agent blanket control of your screen or personal browser profile, <code>hs</code> creates a dedicated, auditable boundary around <strong>one terminal or one isolated browser window</strong>. Core packages (<code>router</code>, <code>gate</code>, <code>voice</code>, <code>ui</code>, <code>share</code>) contain <strong>zero agent names</strong> — enforced by CI on every push.
         </p>
 
         <div class="tier-grid">
           <div class="tier-card">
             <div class="tier-head">
-              <h3>Full</h3>
-              <span class="tier-badge t1">T1</span>
+              <h3>Isolated Target</h3>
+              <span class="tier-badge t1">Sandbox</span>
             </div>
-            <p>Built-in session log parser (inherited from shoulder) + PTY or Unix <code>tmux</code> control. Maps PTY sessions to logs by working directory and start time.</p>
+            <p>Launches one PTY shell or one browser with a fresh temporary profile dir (<code>--user-data-dir</code> / <code>-profile</code>) and exposes a small HTTP API strictly for that target.</p>
           </div>
           <div class="tier-card">
             <div class="tier-head">
-              <h3>Generic</h3>
-              <span class="tier-badge t2">T2</span>
+              <h3>5 Transports</h3>
+              <span class="tier-badge t2">Local + P2P</span>
             </div>
-            <p>Any CLI agent started via <code>run -- &lt;cmd&gt;</code>. Captures sanitized PTY output + filesystem/git file changes, honestly labeled <code>output + file changes</code> and <code>(est.)</code>.</p>
+            <p>Connect agents on the same machine or across networks via Unix socket + <code>ssh -N -R</code>, localhost, LAN, Tailscale, or ephemeral WireGuard <strong>Tailcat</strong>.</p>
           </div>
           <div class="tier-card">
             <div class="tier-head">
-              <h3>Watch-only</h3>
-              <span class="tier-badge t3">T3</span>
+              <h3>Live Kill-Switch</h3>
+              <span class="tier-badge t3">403 Guard</span>
             </div>
-            <p>Agents launched outside <code>head_and_shoulder</code> whose logs are parsed read-only (marked <code>no control</code>). On Linux/macOS, panes inside <code>tmux</code> upgrade to control.</p>
+            <p>Watch every AI call stream live. Press <span class="keycap">r</span> to lock <code>READ-ONLY</code> (<code>403</code> on writes) or press <span class="keycap">Esc</span> twice to stop agents AND lock writes.</p>
           </div>
         </div>
 
@@ -1334,9 +1346,11 @@ footer {
           <div class="code-hdr"><span>architecture</span></div>
           <pre><code>mic ─▶ ffmpeg (16 kHz WAV) ─▶ local whisper.cpp ─┐
                                                  ▼
-typed input ─────────────────────────────────▶ router ─▶ safety gate ─▶ PTY / tmux / resume ─▶ agent (any)
-                                                                                                    │
-TUI (A1..A9, T1/T2/T3 badges, conflicts) ◀── internal/watch (parsers) + generic watcher ◀───────────┘</code></pre>
+typed input ─────────────────────────────────▶ router ─▶ safety gate ─▶ agent CLI (local or remote)
+                                                                              │
+                                            unix / ssh -N -R / localhost /    │  Bearer token / WireGuard
+                                               LAN / tailscale / tailcat      ▼
+TUI (live AI audit feed + [r] kill-switch) ◀── internal/share HTTP API ──▶ ONE isolated terminal or browser</code></pre>
         </div>
       </section>
 
@@ -1381,78 +1395,212 @@ sha256sum -c checksums.txt</code></pre>
         <h3>First commands</h3>
         <div class="code-wrap">
           <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
-          <pre><code># Watch sessions in the current git repository (auto-attaches matching tmux panes on Unix)
+          <pre><code># 1. Open the interactive setup picker (choose target, transport, read-write/read-only)
 hs
 
-# Pure watch-only mode (disables all control and microphone, like shoulder)
-hs --read-only
+# 2. Immediately share Firefox over an ephemeral Tailcat tunnel (no Tailscale account needed)
+hs --start --share firefox --via tailcat
 
-# Start ANY CLI coding agent inside a PTY (Tier 2 generic watching + control)
-hs run -- aider --no-auto-commits
+# 3. Share an isolated terminal over Unix socket in read-only mode
+hs --start --share terminal --via unix --read-only
 
-# Start a named profile (Tier 1 or Tier 2)
-hs run --profile codex
+# 4. Launch an agent directly into the isolated session (offers [y/N] auto-install if missing)
+hs run --profile antigravity --share chrome --via unix
+hs run --profile codex --share firefox --via tailcat
+hs run --profile claude --share terminal --via localhost
 
-# Start multiple agents, each isolated in its own git worktree &amp; branch
-hs run --worktrees --profile codex --profile claude</code></pre>
+# 5. Launch ANY custom/open-source CLI agent into the shared session
+hs run -- aider --no-auto-commits</code></pre>
         </div>
       </section>
 
-      <!-- WSL & Cross-Platform -->
-      <section id="wsl">
-        <h2>WSL &amp; Cross-Platform Notes</h2>
-        <ul>
-          <li><strong>No cgo required:</strong> Every dependency is pure Go (CI &amp; GoReleaser enforce <code>CGO_ENABLED=0</code> automatically). PTYs use <code>github.com/aymanbagabas/go-pty</code> (Unix PTY on Linux/macOS and ConPTY on Windows).</li>
-          <li><strong>No signals for interrupt:</strong> Interrupt writes the profile's byte sequence (e.g. <code>\u001b</code> or <code>\u0003</code>) into the PTY so it behaves identically on Windows and Unix.</li>
-          <li><strong>Windows external agents:</strong> <code>tmux</code> is excluded via <code>//go:build !windows</code>; agents launched outside <code>head_and_shoulder</code> on Windows are watch-only (<code>T3</code>).</li>
-        </ul>
-        <div class="callout warn" role="note">
-          <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
-          <p>
-            <strong>WSL Caveat:</strong> If your coding agents run inside <strong>WSL 2</strong>, run the Linux binary of <code>head_and_shoulder</code> inside the same WSL 2 distribution — not native Windows PowerShell. Otherwise Linux session log paths (<code>~/.claude</code>, <code>~/.codex</code>) and working directories (<code>/home/...</code>) will not match Windows paths (<code>C:\...</code>).
-          </p>
-        </div>
-      </section>
-
-      <!-- Agent Profiles -->
-      <section id="profiles">
-        <h2>Agent Profiles &amp; Control Adapters</h2>
+      <!-- Transports & Remote Access -->
+      <section id="transports">
+        <h2>Transports &amp; Cross-Device Connections</h2>
         <p>
-          Adding a new open-source agent requires <strong>only a profile entry in <code>config.toml</code></strong> — no recompilation. Built-in defaults ship for <code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>opencode</code>, and <code>omp</code>, each marked <code>verified = false</code> until confirmed in a real run on your OS.
+          Choose how local or remote AI agents reach your isolated session — directly in the TUI setup screen (<span class="keycap">u</span>, <span class="keycap">h</span>, <span class="keycap">*</span>, <span class="keycap">t</span>, <span class="keycap">k</span>) or via <code>--via</code>.
         </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key</th><th>Transport</th><th>Security</th><th>How Remote Agents Connect</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="keycap">u</span></td>
+                <td><strong>Unix socket</strong> (<code>unix</code>, default)</td>
+                <td><code>0600</code> local socket file</td>
+                <td>Prints ready-to-copy <code>ssh -N -R /tmp/hs-&lt;session&gt;.sock:&lt;local-sock&gt; REMOTE</code></td>
+              </tr>
+              <tr>
+                <td><span class="keycap">h</span></td>
+                <td><strong>Localhost</strong> (<code>localhost</code>)</td>
+                <td>192-bit constant-time Bearer token</td>
+                <td>Binds <code>127.0.0.1:&lt;port&gt;</code> + prints <code>ssh -N -R &lt;port&gt;:127.0.0.1:&lt;port&gt; REMOTE</code></td>
+              </tr>
+              <tr>
+                <td><span class="keycap">*</span></td>
+                <td><strong>All interfaces</strong> (<code>all</code>)</td>
+                <td>192-bit constant-time Bearer token</td>
+                <td>Binds <code>0.0.0.0:&lt;port&gt;</code> for agents on another device on your LAN</td>
+              </tr>
+              <tr>
+                <td><span class="keycap">t</span></td>
+                <td><strong>Tailscale</strong> (<code>tailscale</code>)</td>
+                <td>Tailnet WireGuard + Bearer token</td>
+                <td>Detects your Tailscale IPv4 (<code>100.x.y.z</code>) and binds exclusively to it</td>
+              </tr>
+              <tr>
+                <td><span class="keycap">k</span></td>
+                <td><strong>Tailcat</strong> (<code>tailcat</code>)</td>
+                <td>Ephemeral WireGuard + 256-bit PSK + Bearer token</td>
+                <td>Runs <code>tailcat serve --key=new &lt;port&gt;</code> — zero account or config needed! Remote agents use <code>tailcat socks</code> or <code>tailcat forward</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="tabs" data-tabs="transport-examples">
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="tc">Tailcat (P2P, no account)</button>
+            <button class="tab-btn" data-tab="ssh">Unix Socket + SSH</button>
+            <button class="tab-btn" data-tab="ts">Tailscale</button>
+          </div>
+          <div class="tab-panel active" data-panel="tc">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Tailcat — zero-config WireGuard tunnel across NATs</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code># Install tailcat once (macOS: brew install tailcat | Windows: scoop install tailcat):
+go install github.com/tailscale/tailcat/cmd/tailcat@latest
+
+# On your machine (spawns fresh ephemeral key with --key=new):
+hs --start --share chrome --via tailcat
+
+# On ANY remote machine (direct via SOCKS5, or forward a local port):
+tailcat socks tcXXXXXXXXX curl -s -H "Authorization: Bearer &lt;token&gt;" http://server.tailcat:&lt;port&gt;/
+# or:
+tailcat forward tcXXXXXXXXX &lt;port&gt;</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="ssh">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Unix socket forwarded over SSH</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code># Start on your laptop:
+hs --start --share terminal --via unix
+
+# Forward the socket to your remote dev box (exact command printed by hs):
+ssh -N -R /tmp/hs-misty-zebra-4a.sock:/path/to/sock user@remote-host
+
+# Remote agent reads the self-describing API guide:
+curl -s --unix-socket /tmp/hs-misty-zebra-4a.sock http://hs/</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="ts">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Tailscale tailnet IPv4</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code># Binds exclusively to your 100.x.y.z Tailscale address with a fresh Bearer token:
+hs --start --share firefox --via tailscale
+
+# Any device on your tailnet:
+curl -s -H "Authorization: Bearer &lt;token&gt;" http://100.x.y.z:&lt;port&gt;/</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Shareable Targets & Browsers -->
+      <section id="browsers">
+        <h2>Shareable Targets &amp; Multi-Browser Support</h2>
+        <p>
+          Beyond Terminal, Chrome, and Safari, <code>hs</code> supports <strong>Firefox</strong> (W3C WebDriver BiDi), <strong>Edge</strong>, <strong>Brave</strong>, <strong>Chromium</strong>, and <strong>any custom browser</strong> configured under <code>[share.browsers.&lt;name&gt;]</code> (such as Vivaldi, Arc, Zen, or Opera).
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Target</th><th>Protocol</th><th>Isolated Endpoints Exposed to the Agent</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>terminal</strong></td>
+                <td>PTY (<code>go-pty</code>)</td>
+                <td><code>GET /</code>, <code>GET /status</code>, <code>GET /screen?lines=120</code>, <code>POST /send</code>, <code>POST /interrupt</code></td>
+              </tr>
+              <tr>
+                <td><strong>Chrome / Edge / Brave / Chromium</strong></td>
+                <td>Chrome DevTools Protocol (CDP)</td>
+                <td><code>GET /tabs</code>, <code>GET /text?tab=</code>, <code>GET /screenshot?tab=</code>, <code>POST /open</code>, <code>/navigate</code>, <code>/click</code>, <code>/type</code>, <code>/eval</code>, <code>/close</code></td>
+              </tr>
+              <tr>
+                <td><strong>Firefox</strong></td>
+                <td>W3C WebDriver BiDi</td>
+                <td>Same isolated browser REST API via <code>--remote-debugging-port</code> and a temporary <code>-profile</code> dir</td>
+              </tr>
+              <tr>
+                <td><strong>Safari</strong> (macOS)</td>
+                <td>AppleScript (<code>osascript</code>)</td>
+                <td>Same REST API (enable <em>Develop → Allow JavaScript from Apple Events</em> for DOM actions)</td>
+              </tr>
+              <tr>
+                <td><strong>Custom browsers</strong></td>
+                <td><code>cdp</code> or <code>bidi</code></td>
+                <td>Register any executable under <code>[share.browsers.&lt;name&gt;]</code> in <code>config.toml</code> — appears automatically in the setup picker</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-hdr"><span>config.toml — adding custom browsers</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code>[share.browsers.vivaldi]
+command = "vivaldi"
+args = ["--no-first-run"]
+protocol = "cdp"
+
+[share.browsers.zen]
+command = "zen-browser"
+protocol = "bidi"</code></pre>
+        </div>
+      </section>
+
+      <!-- Agent Profiles & Auto-Install -->
+      <section id="profiles">
+        <h2>Agents &amp; Consent-Gated Auto-Install</h2>
+        <p>
+          Built-in profiles ship for <code>antigravity</code> (<code>agy</code>), <code>claude</code>, <code>codex</code>, <code>opencode</code>, and <code>omp</code> (all marked <code>verified = false</code> until confirmed in a real run on your OS). Adding any open-source agent requires only a <code>[agents.&lt;name&gt;]</code> entry in <code>config.toml</code> — no recompilation.
+        </p>
+
+        <h3>Automatic <code>[y/N]</code> Download When Missing</h3>
+        <p>
+          When you run <code>hs run --profile codex</code> (or <code>antigravity</code>, <code>claude</code>, <code>opencode</code>, or a custom profile with <code>install_linux</code>/<code>install_darwin</code>/<code>install_windows</code>) and the CLI is not on your <code>PATH</code>, <code>hs</code> shows the exact official installer command and asks for explicit permission before downloading anything:
+        </p>
+        <div class="code-wrap">
+          <div class="code-hdr"><span>consent-gated installer prompt</span></div>
+          <pre><code>Agent "antigravity" (command: agy) was not found in PATH.
+Official install command:
+  curl -fsSL https://antigravity.google/cli/install.sh | bash
+Download and install "antigravity" now? [y/N]:</code></pre>
+        </div>
 
         <div class="code-wrap">
           <div class="code-hdr"><span>config.toml — adding open-source agents</span><button class="copy-btn" data-copy>Copy</button></div>
           <pre><code>[agents.aider]
 command    = "aider"
 args       = ["--no-auto-commits"]
-log_parser = "none"      # Tier 2: PTY output + filesystem/git file changes
-paste      = "raw"       # "bracketed" or "raw"
-submit     = "\r"
-interrupt  = "\u0003"    # Ctrl+C
-
-[agents.goose]
-command    = "goose"
-args       = ["session"]
-log_parser = "none"
 paste      = "raw"
 submit     = "\r"
-interrupt  = "\u0003"</code></pre>
+interrupt  = "\u0003"
+install_linux   = "pipx install aider-chat"
+install_darwin  = "pipx install aider-chat"
+install_windows = "pipx install aider-chat"</code></pre>
         </div>
-
-        <h3>Control Adapters (priority order)</h3>
-        <ol>
-          <li><strong>PTYAgent (all OSes):</strong> Primary adapter via <code>go-pty</code> (Unix PTY + Windows ConPTY). Drives bracketed or raw paste, submit bytes, interrupt bytes, approve/deny keys, and terminal resizing purely from the profile.</li>
-          <li><strong>TmuxAgent (Linux/macOS only):</strong> Uses <code>tmux send-keys -l</code> (literal UTF-8) and <code>-H</code> (exact hex bytes) to upgrade already-running Tier-3 agents in tmux panes. Auto-discovers matching panes or accepts <code>--tmux-pane %N</code>.</li>
-          <li><strong>ResumeAgent (optional fallback):</strong> Enabled with <code>hs run --profile NAME --resume</code> when a profile sets <code>resume_command</code> containing a <code>{text}</code> placeholder. Splits argv safely without a shell; <code>Interrupt()</code> and <code>Approve()</code> return <code>ErrUnsupported</code>.</li>
-        </ol>
       </section>
 
       <!-- Voice Control -->
       <section id="voice">
         <h2>Voice Control (Local Whisper + ffmpeg)</h2>
         <p>
-          Terminals report key presses but never releases, so voice uses <strong>toggle recording</strong>: press <span class="keycap">v</span> to start (<code>● REC</code>), press <span class="keycap">v</span> again to stop and transcribe (<code>STT…</code>), or <span class="keycap">Esc</span> to cancel. Recording uses <code>ffmpeg</code> as a subprocess (no cgo), capturing 16 kHz mono WAV and finalizing cleanly by sending <code>q</code> to stdin.
+          Terminals report key presses but never releases, so voice uses <strong>toggle recording</strong>: press <span class="keycap">v</span> to start (<code>● REC</code>), press <span class="keycap">v</span> again to stop and transcribe (<code>STT…</code>), or <span class="keycap">Esc</span> to cancel. Recording uses <code>ffmpeg</code> as a subprocess (pure Go, no cgo), capturing 16 kHz mono WAV and finalizing cleanly via <code>q</code> on stdin.
         </p>
 
         <div class="tabs" data-tabs="voice-os">
@@ -1490,7 +1638,7 @@ hs devices
 
         <h3>Local whisper.cpp Server (Default: 127.0.0.1:8178)</h3>
         <p>
-          By default audio never leaves your machine. <code>whisper-server</code> defaults to port <code>8080</code> and path <code>/inference</code>, so pass explicit flags to match the OpenAI-compatible <code>/v1/audio/transcriptions</code> path:
+          Audio never leaves your machine by default. Because <code>whisper-server</code> defaults to port <code>8080</code> and path <code>/inference</code>, pass explicit flags to match <code>/v1/audio/transcriptions</code>:
         </p>
         <div class="code-wrap">
           <div class="code-hdr"><span>whisper.cpp server</span><button class="copy-btn" data-copy>Copy</button></div>
@@ -1508,7 +1656,7 @@ hs devices
       <section id="safety">
         <h2>Router, Instant Commands &amp; Safety Gate</h2>
         <p>
-          Typed and voice-transcribed instructions pass through the same local parser: prefix with a tag (<code>A2, add tests</code>) or profile name (<code>aider, fix lint</code>; asks which tag if multiple share the name), or omit the prefix to target the focused agent.
+          Typed and voice-transcribed instructions pass through the same local parser: prefix with a tag (<code>A2, check the login form</code>) or profile name (<code>antigravity, open staging</code>), or omit the prefix to target the focused agent.
         </p>
 
         <div class="table-wrap">
@@ -1519,110 +1667,22 @@ hs devices
             <tbody>
               <tr><td><code>stop</code></td><td>Sends <code>Interrupt()</code> to the target or focused controllable agent</td></tr>
               <tr><td><code>stop all</code></td><td>Sends <code>Interrupt()</code> to every running controllable agent</td></tr>
-              <tr><td><code>approve</code> / <code>deny</code></td><td>Sends the profile's approve/deny key; voice <code>approve</code> always opens a confirmation modal showing what is being approved. Returns a clear hint if no approve key is configured.</td></tr>
-              <tr><td><code>focus A3</code> / <code>focus 3</code></td><td>Pins focus to agent tag <code>A3</code></td></tr>
-              <tr><td><code>status</code></td><td>Shows a compact active / waiting / done fleet summary</td></tr>
+              <tr><td><code>approve</code> / <code>deny</code></td><td>Sends the profile's approve/deny key; voice <code>approve</code> always opens a confirmation modal showing what is being approved</td></tr>
+              <tr><td><code>focus A2</code> / <code>focus 2</code></td><td>Pins focus to agent tag <code>A2</code></td></tr>
+              <tr><td><code>status</code></td><td>Shows running local agents and current shared session access mode</td></tr>
             </tbody>
           </table>
         </div>
 
-        <h3>Destructive-Intent Safety Gate &amp; Double-Esc Stop</h3>
         <ul>
-          <li><strong>Safety gate:</strong> Matches configurable keywords (<code>delete</code>, <code>remove</code>, <code>rm</code>, <code>force push</code>, <code>reset --hard</code>, <code>drop</code>, <code>deploy</code>, <code>publish</code>, <code>pay</code>, <code>purchase</code>, <code>checkout</code>, <code>submit</code>, <code>send</code>, <code>password</code>, <code>credit card</code>, <code>2fa</code>, <code>token</code>, <code>credentials</code>, <code>secrets</code>). Displays the exact instruction and a countdown (default <code>5s</code>). <strong>No answer cancels.</strong></li>
-          <li><strong>Emergency stop:</strong> Pressing <span class="keycap">Esc</span> twice within 1 second interrupts every running controllable agent immediately.</li>
+          <li><strong>Safety gate:</strong> Matches configurable keywords (<code>delete</code>, <code>remove</code>, <code>rm</code>, <code>force push</code>, <code>reset --hard</code>, <code>drop</code>, <code>deploy</code>, <code>publish</code>, <code>pay</code>, <code>purchase</code>, <code>checkout</code>, <code>submit</code>, <code>send</code>, <code>password</code>, <code>credit card</code>, <code>2fa</code>, <code>token</code>, <code>credentials</code>, <code>secrets</code>). Displays the exact instruction and a 5s countdown. <strong>No answer cancels.</strong></li>
+          <li><strong>Double-Esc emergency stop:</strong> Pressing <span class="keycap">Esc</span> twice within 1 second interrupts every running local agent <strong>and</strong> immediately switches the shared session to <code>READ-ONLY</code>.</li>
         </ul>
-      </section>
-
-      <!-- Shared Workspace -->
-      <section id="workspace">
-        <h2>Shared Workspace, Conflict Warnings &amp; Worktrees</h2>
-        <ul>
-          <li><strong>File conflict detection:</strong> Whenever two or more agents (across any combination of <code>T1</code>, <code>T2</code>, and <code>T3</code>) edit the same file in the same working tree, the UI displays a <code>⚠ N conflict</code> status pill, a winbar <code>⚠ A1,A2</code> badge, a sidebar <code>⚠</code> file marker, and a flash warning.</li>
-          <li><strong>Worktree isolation (<code>--worktrees</code>):</strong> Creates a dedicated <code>git worktree</code> and branch (<code>hs/&lt;name&gt;-&lt;N&gt;</code>) outside the main working tree for each launched agent, watches all linked worktrees automatically, displays <code>[branch]</code> in the sidebar, and keeps created worktrees on exit so uncommitted work is never lost.</li>
-        </ul>
-      </section>
-
-      <!-- Form Filling -->
-      <section id="forms">
-        <h2>Form Filling (Via Agent Tools)</h2>
-        <p>
-          <code>head_and_shoulder</code> does <strong>not</strong> implement screen capture, mouse/keyboard automation, or browser automation. It relays your text or voice instructions to your coding agent, and the agent fills forms using its own MCP servers or scripts.
-        </p>
-
-        <h3>Web Forms — Playwright MCP (Recommended, All 3 OSes)</h3>
-        <div class="tabs" data-tabs="mcp-web">
-          <div class="tab-bar" role="tablist">
-            <button class="tab-btn active" data-tab="claude">Claude Code</button>
-            <button class="tab-btn" data-tab="codex">Codex</button>
-            <button class="tab-btn" data-tab="json">Gemini / Cursor</button>
-            <button class="tab-btn" data-tab="opencode">opencode</button>
-          </div>
-          <div class="tab-panel active" data-panel="claude">
-            <div class="code-wrap">
-              <div class="code-hdr"><span>Claude Code (verified in Playwright &amp; Claude docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
-              <pre><code>claude mcp add playwright npx @playwright/mcp@latest</code></pre>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="codex">
-            <div class="code-wrap">
-              <div class="code-hdr"><span>~/.codex/config.toml (verified in Playwright &amp; Codex docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
-              <pre><code>[mcp_servers.playwright]
-command = "npx"
-args = ["@playwright/mcp@latest"]</code></pre>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="json">
-            <div class="code-wrap">
-              <div class="code-hdr"><span>mcpServers JSON (verified in Playwright docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
-              <pre><code>{
-  "mcpServers": {
-    "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest"]
-    }
-  }
-}</code></pre>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="opencode">
-            <div class="code-wrap">
-              <div class="code-hdr"><span>opencode.json (verified in opencode docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
-              <pre><code>{
-  "mcp": {
-    "servers": {
-      "playwright": {
-        "type": "local",
-        "command": ["npx", "@playwright/mcp@latest"]
-      }
-    }
-  }
-}</code></pre>
-            </div>
-          </div>
-        </div>
-
-        <h3>Desktop-App Forms — Freefall MCP Server</h3>
-        <p>
-          For native desktop applications, agents with MCP support can register <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">Freefall</a> (macOS-first; Windows and Linux in preview). Snippets verified against Freefall's README (not executed locally):
-        </p>
-        <div class="code-wrap">
-          <div class="code-hdr"><span>Freefall MCP snippets</span><button class="copy-btn" data-copy>Copy</button></div>
-          <pre><code># Claude Code
-claude mcp add freefall -- freefall mcp
-
-# Codex (~/.codex/config.toml)
-[mcp_servers.freefall]
-command = "freefall"
-args = ["mcp"]
-
-# Cursor (.cursor/mcp.json)
-{ "mcpServers": { "freefall": { "command": "freefall", "args": ["mcp"] } } }</code></pre>
-        </div>
 
         <div class="callout danger" role="note">
           <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
           <p>
-            <strong>Never speak passwords, credit card numbers, 2FA codes, or API keys.</strong> Transcripts are never logged, but audio pickup and terminal buffers can expose dictated secrets. Use test accounts, sandbox data, or a password manager while testing form-filling workflows; irreversible actions (submit, pay, send) are caught by the safety gate.
+            <strong>Never speak passwords, credit card numbers, 2FA codes, or API keys.</strong> Transcripts are never logged, but audio pickup and terminal buffers can expose dictated secrets. Use test accounts, sandbox data, or a password manager while testing browser form automation.
           </p>
         </div>
       </section>
@@ -1636,10 +1696,9 @@ args = ["mcp"]
               <tr><th>Command</th><th>Description</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>hs [flags] [dir]</code></td><td>Open the TUI for <code>dir</code> (defaults to git top level). Flags: <code>--since</code>, <code>--splits</code>, <code>--signs</code>, <code>--all</code>, <code>--hide-done</code>, <code>--read-only</code>, <code>--tmux-pane</code>, <code>--version</code>.</td></tr>
-              <tr><td><code>hs run [flags] -- &lt;cmd...&gt;</code></td><td>Launch one or more agents inside PTYs (or <code>--resume</code>) and attach the TUI. Supports repeatable <code>--profile</code>, <code>--worktrees</code>, <code>--dir</code>, and <code>--list</code>.</td></tr>
+              <tr><td><code>hs [flags]</code></td><td>Open the setup picker (or skip straight into sharing with <code>--start</code>). Flags: <code>--share</code>, <code>--via</code> (<code>unix</code>, <code>localhost</code>, <code>all</code>, <code>tailscale</code>, <code>tailcat</code>), <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--start</code>, <code>--version</code>.</td></tr>
+              <tr><td><code>hs run [flags] -- [cmd...]</code></td><td>Start an isolated shared session, launch one or more local agents (prompting <code>[y/N]</code> to install if missing), auto-send the connection prompt (<code>--no-prompt</code> to skip), and open the voice/text control TUI. Supports repeatable <code>--profile</code>, <code>--share</code>, <code>--via</code>, <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--resume</code>, and <code>--list</code>.</td></tr>
               <tr><td><code>hs devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
-              <tr><td><code>hs status [flags] [dir]</code></td><td>Print a one-line fleet summary suitable for tmux or shell status bars.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1653,17 +1712,17 @@ args = ["mcp"]
         </p>
         <div class="code-wrap">
           <div class="code-hdr"><span>config.toml</span><button class="copy-btn" data-copy>Copy</button></div>
-          <pre><code>since = "1h"
-all = false
-hide_done = false
-signs = false
-splits = false
-editor = "nvim"
+          <pre><code>[share]
+target = "chrome"        # terminal, chrome, firefox, edge, brave, chromium, safari, or custom
+via = "unix"             # unix, localhost, all, tailscale, tailcat
+read_only = false
+port = 0                 # 0 = ephemeral port for TCP/tailcat transports
+cdp_url = ""             # optional: attach to existing Chromium CDP URL
 
-[keys]
-input = "i"
-voice = "v"
-interrupt = "I"
+[share.browsers.vivaldi]
+command = "vivaldi"
+args = ["--no-first-run"]
+protocol = "cdp"
 
 [gate]
 countdown = "5s"
@@ -1673,20 +1732,15 @@ countdown = "5s"
 stt_url = "http://127.0.0.1:8178/v1"
 model = "whisper-1"
 language = ""
-device = ""            # required on Windows (run `hs devices`)
+device = ""              # required on Windows (run `hs devices`)
 allow_remote = false
-api_key_env = ""       # optional env var name for bearer token
+api_key_env = ""         # optional env var name for bearer token
 
-[agents.codex]
-command = "codex"
-args = []
-log_parser = "codex"
+[agents.antigravity]
+command = "agy"
 paste = "bracketed"
 submit = "\r"
 interrupt = "\u001b"
-approve_yes = "y"
-approve_no = "n"
-resume_command = ""
 verified = false</code></pre>
         </div>
       </section>
@@ -1697,17 +1751,16 @@ verified = false</code></pre>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Key</th><th>Action</th></tr>
+              <tr><th>Screen</th><th>Key</th><th>Action</th></tr>
             </thead>
             <tbody>
-              <tr><td><span class="keycap">i</span></td><td>Open the instruction input bar</td></tr>
-              <tr><td><span class="keycap">v</span></td><td>Start / stop voice recording toggle</td></tr>
-              <tr><td><span class="keycap">I</span></td><td>Interrupt the focused controllable agent</td></tr>
-              <tr><td><span class="keycap">Esc</span> <span class="keycap">Esc</span></td><td>Emergency stop (within 1s) — interrupts all running controllable agents</td></tr>
-              <tr><td><span class="keycap">1</span>–<span class="keycap">9</span></td><td>Focus agent <code>A1</code>–<code>A9</code></td></tr>
-              <tr><td><span class="keycap">f</span> / <span class="keycap">s</span> / <span class="keycap">d</span></td><td>Follow mode / split panes / toggle inline diff vs. signs</td></tr>
-              <tr><td><span class="keycap">a</span> / <span class="keycap">h</span> / <span class="keycap">e</span></td><td>All projects / hide done agents / open focused file in editor</td></tr>
-              <tr><td><span class="keycap">?</span> / <span class="keycap">q</span></td><td>Toggle key help / quit</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">1</span>–<span class="keycap">9</span></td><td>Select share target (terminal, Chrome, Firefox, Edge, Brave, Chromium, Safari, custom)</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">u</span> / <span class="keycap">h</span> / <span class="keycap">*</span> / <span class="keycap">t</span> / <span class="keycap">k</span></td><td>Select transport: unix socket / localhost / all interfaces / tailscale / tailcat</td></tr>
+              <tr><td>Setup</td><td><span class="keycap">r</span> / <span class="keycap">c</span> / <span class="keycap">Enter</span></td><td>Toggle read-only / copy preview snippet / start session</td></tr>
+              <tr><td>Session</td><td><span class="keycap">i</span> / <span class="keycap">v</span></td><td>Open text instruction bar / toggle local Whisper voice recording</td></tr>
+              <tr><td>Session</td><td><span class="keycap">r</span></td><td>Live kill-switch: toggle <code>READ-WRITE</code> ↔ <code>READ-ONLY</code> (<code>403</code> on writes)</td></tr>
+              <tr><td>Session</td><td><span class="keycap">c</span> / <span class="keycap">1</span>–<span class="keycap">9</span> / <span class="keycap">I</span></td><td>Copy agent prompt / focus local agent / interrupt focused agent</td></tr>
+              <tr><td>Session</td><td><span class="keycap">Esc</span> <span class="keycap">Esc</span></td><td><strong>EMERGENCY STOP</strong> (≤1s) — interrupts all local agents AND locks session <code>READ-ONLY</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -1717,7 +1770,7 @@ verified = false</code></pre>
       <section id="support">
         <h2>Support &amp; Honest Verification Matrix</h2>
         <p>
-          Default agent profiles ship with <code>verified = false</code> until tested against a real installed CLI binary. Below is the exact verification state across Linux, macOS, and Windows:
+          Built-in agent profiles ship with <code>verified = false</code> until tested against a real installed CLI binary. Below is the exact verification state across Linux, macOS, and Windows:
         </p>
 
         <div class="table-wrap">
@@ -1731,68 +1784,75 @@ verified = false</code></pre>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
-                <td>GitHub Actions CI + local Windows 11 across all 10 packages</td>
+                <td>GitHub Actions CI + local Windows 11 across all 8 packages</td>
               </tr>
               <tr>
-                <td><strong>PTY / ConPTY (<code>go-pty v0.2.3</code>)</strong></td>
+                <td><strong>Isolated HTTP API, Live <code>403</code> Read-Only &amp; Audit Feed</strong></td>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
-                <td>Verified with real fake CLIs exercising 2 distinct profiles</td>
+                <td>Tested over Unix socket + localhost with constant-time Bearer auth</td>
               </tr>
               <tr>
-                <td><strong>Tier-2 Generic Watcher &amp; Git Worktrees</strong></td>
-                <td><span class="badge ok">Verified</span></td>
-                <td><span class="badge ok">Verified</span></td>
-                <td><span class="badge ok">Verified</span></td>
-                <td>Verified with real <code>fsnotify</code>, ANSI stripping, and <code>git worktree</code></td>
-              </tr>
-              <tr>
-                <td><strong><code>TmuxAgent</code> &amp; <code>ResumeAgent</code></strong></td>
+                <td><strong>Tailcat Transport (<code>--via tailcat</code>, <code>--key=new</code>)</strong></td>
                 <td><span class="badge partial">Unit-tested</span></td>
                 <td><span class="badge partial">Unit-tested</span></td>
-                <td><span class="badge partial">Resume only</span></td>
-                <td>Mock runner tests; live tmux server &amp; real CLI <code>--help</code> unverified</td>
+                <td><span class="badge partial">Unit-tested</span></td>
+                <td>Verified against <code>tailscale/tailcat</code> source; mock runner + parser tested (live DERP unverified)</td>
+              </tr>
+              <tr>
+                <td><strong>CDP / BiDi / Safari Browser Adapters</strong></td>
+                <td><span class="badge partial">CDP mock</span></td>
+                <td><span class="badge partial">CDP mock</span></td>
+                <td><span class="badge partial">CDP mock</span></td>
+                <td>CDP tested against mock HTTP+WS server; live browser launches &amp; AppleScript unverified</td>
+              </tr>
+              <tr>
+                <td><strong>Consent-Gated <code>[y/N]</code> Auto-Install</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Accept/decline paths unit-tested; official vendor install URLs verified from docs</td>
+              </tr>
+              <tr>
+                <td><strong>PTY / ConPTY, Router, Gate &amp; Double-Esc</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Tested with real fake CLIs and double-Esc locking session <code>READ-ONLY</code></td>
               </tr>
               <tr>
                 <td><strong>Voice STT &amp; <code>ffmpeg</code> Capture</strong></td>
                 <td><span class="badge partial">STT verified</span></td>
                 <td><span class="badge partial">STT verified</span></td>
                 <td><span class="badge partial">STT verified</span></td>
-                <td>Fake HTTP server tested; live <code>ffmpeg</code> hardware &amp; <code>whisper-server</code> unverified</td>
+                <td>Fake HTTP server tested; live <code>ffmpeg</code> mic capture &amp; <code>whisper-server</code> unverified</td>
               </tr>
               <tr>
-                <td><strong>Claude Code / Codex / Gemini CLI / opencode / omp</strong></td>
+                <td><strong>Antigravity (<code>agy</code>) / Claude / Codex / opencode / omp</strong></td>
                 <td><span class="badge unverified">Profile unverified</span></td>
                 <td><span class="badge unverified">Profile unverified</span></td>
                 <td><span class="badge unverified">Profile unverified</span></td>
-                <td>Parsers unit-tested on synthetic logs; live CLI key sequences marked <code>verified = false</code></td>
-              </tr>
-              <tr>
-                <td><strong>Goose / Aider (Tier 2 Generic)</strong></td>
-                <td><span class="badge unverified">Unverified live</span></td>
-                <td><span class="badge unverified">Unverified live</span></td>
-                <td><span class="badge unverified">Unverified live</span></td>
-                <td>Configured via <code>config.toml</code>; vendor docs confirm Windows/WSL support</td>
+                <td>Built-in key sequences marked <code>verified = false</code> until tested against live CLIs</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <!-- Security & Provider Terms -->
+      <!-- Security & WSL -->
       <section id="security">
-        <h2>Security, Privacy &amp; Provider Terms</h2>
+        <h2>Security, Privacy &amp; WSL Notes</h2>
         <ul>
-          <li><strong>Local-first privacy:</strong> No telemetry, no network listeners. Audio goes only to <code>voice.stt_url</code> (loopback <code>127.0.0.1</code> by default) and transcripts are never logged.</li>
-          <li><strong>No credential touching:</strong> Never reads, copies, or stores any agent's login state, OAuth tokens, or API keys.</li>
-          <li><strong><code>--read-only</code> guarantee:</strong> Disables all PTY/tmux/resume input and never opens the microphone.</li>
-          <li><strong>Provider Terms &amp; Subscription Limits:</strong> Consumer plans (Claude Pro/Max, ChatGPT Plus/Pro, personal Google accounts) enforce rolling session/daily quotas and generally disallow unattended high-volume automation loops. For continuous or heavy multi-agent automation, providers recommend commercial API-key billing with spend caps.</li>
+          <li><strong>Transport security:</strong> Unix sockets are created <code>0600</code>. TCP transports (<code>localhost</code>, <code>all</code>, <code>tailscale</code>) enforce a fresh 192-bit constant-time Bearer token. <code>tailcat</code> wraps a fresh single-use ephemeral WireGuard + 256-bit pre-shared key tunnel (<code>--key=new</code>) <em>plus</em> the Bearer token.</li>
+          <li><strong>No telemetry &amp; no credential touching:</strong> Never collects telemetry and never reads, copies, or stores any agent's login state, OAuth tokens, or API keys.</li>
+          <li><strong>Local-first voice:</strong> Audio goes only to <code>voice.stt_url</code> (loopback <code>127.0.0.1</code> by default) and transcripts are never logged.</li>
+          <li><strong>WSL 2 note:</strong> If your agent runs inside WSL 2, run the Linux <code>hs</code> binary inside WSL 2 — or connect your WSL 2 agent to a Windows <code>hs</code> session via <code>--via localhost</code> or <code>--via tailcat</code>.</li>
         </ul>
       </section>
 
       <footer>
-        <div>MIT License · Forked from <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> · Ideas inspired by <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a></div>
+        <div>MIT License · Clean-room isolated sharing · TOML parser from <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> · Voice &amp; safety ideas inspired by <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a></div>
         <div><a href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Releases &amp; Changelog</a> · <a href="assets/logo/brand-showcase.html">Brand Assets</a> · <a href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a></div>
       </footer>
     </main>
@@ -1804,7 +1864,7 @@ verified = false</code></pre>
   <div class="search-dialog">
     <div class="search-input-row">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted)"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input id="searchInput" type="text" placeholder="Search guides, flags, voice, MCP, config..." autocomplete="off">
+      <input id="searchInput" type="text" placeholder="Search tailcat, firefox, antigravity, ssh, voice, config..." autocomplete="off">
       <span class="keycap">Esc</span>
     </div>
     <div class="search-results" id="searchResults"></div>
@@ -1894,21 +1954,20 @@ verified = false</code></pre>
 
   /* Ctrl+K Search */
   const searchIndex = [
-    { title: "Introduction", desc: "Overview, zero credentials, shoulder & Freefall credits", href: "#introduction" },
-    { title: "Interactive TUI Demo", desc: "Try agent routing, safety gate countdown, conflicts, worktrees, voice", href: "#demo" },
-    { title: "Three-Tier Model (T1 / T2 / T3)", desc: "Agent-agnostic watch + control architecture", href: "#tiers" },
-    { title: "Quickstart & Install", desc: "go install hs, source build, release binaries", href: "#quickstart" },
-    { title: "WSL & Cross-Platform", desc: "Windows ConPTY, WSL 2 caveat, Linux/macOS/Windows behavior", href: "#wsl" },
-    { title: "Agent Profiles & Adapters", desc: "config.toml profiles for aider/goose, PTYAgent, TmuxAgent, ResumeAgent", href: "#profiles" },
-    { title: "Voice Control (ffmpeg + whisper.cpp)", desc: "Toggle v, devices subcommand, port 8178 /v1/audio/transcriptions", href: "#voice" },
-    { title: "Router, Instant Commands & Safety Gate", desc: "A2 routing, stop all, approve, 5s countdown, double-Esc stop", href: "#safety" },
-    { title: "Shared Workspace & --worktrees", desc: "File conflict warnings, git worktree branch isolation", href: "#workspace" },
-    { title: "Form Filling (Playwright & Freefall MCP)", desc: "Web forms with Playwright MCP, desktop forms with Freefall MCP, safety", href: "#forms" },
-    { title: "CLI Commands & Flags", desc: "run, devices, status, --read-only, --worktrees, --resume, --tmux-pane", href: "#cli" },
-    { title: "Configuration (config.toml)", desc: "[keys], [gate], [voice], [agents.<name>] reference", href: "#config" },
-    { title: "Keybindings", desc: "i, v, I, Esc Esc, 1-9, f, s, d, ?", href: "#keys" },
-    { title: "Support & Verification Matrix", desc: "Honest verified vs unverified table across Linux, macOS, Windows", href: "#support" },
-    { title: "Security, Privacy & Provider Terms", desc: "No telemetry, no listeners, --read-only, subscription limits", href: "#security" }
+    { title: "Introduction", desc: "Isolated terminal/browser sharing + voice control overview", href: "#introduction" },
+    { title: "Interactive Session Demo", desc: "Try terminal, Chrome, Firefox, Tailcat, SSH forward, read-only, Safety Gate", href: "#demo" },
+    { title: "How Isolation Works", desc: "Dedicated sandbox, 5 transports, live 403 kill-switch", href: "#isolation" },
+    { title: "Quickstart & Install", desc: "go install hs, release binaries, hs run", href: "#quickstart" },
+    { title: "Transports & Remote SSH", desc: "unix socket + ssh -N -R, localhost, LAN, Tailscale, Tailcat", href: "#transports" },
+    { title: "Targets & Multi-Browser Support", desc: "terminal, Chrome, Firefox BiDi, Edge, Brave, Safari, custom browsers", href: "#browsers" },
+    { title: "Agents & Auto-Install", desc: "Antigravity (agy), Claude, Codex, opencode, [y/N] auto-install", href: "#profiles" },
+    { title: "Voice Control (ffmpeg + whisper.cpp)", desc: "Toggle v, hs devices, port 8178 /v1/audio/transcriptions", href: "#voice" },
+    { title: "Router & Safety Gate", desc: "Tag routing, instant commands, 5s countdown, double-Esc stop", href: "#safety" },
+    { title: "CLI Commands & Flags", desc: "hs, hs run, hs devices, --share, --via, --read-only, --cdp-url", href: "#cli" },
+    { title: "Configuration (config.toml)", desc: "[share], [share.browsers.*], [gate], [voice], [agents.*]", href: "#config" },
+    { title: "Keybindings", desc: "1-9, u/h/*/t/k, r, c, i, v, I, Esc Esc", href: "#keys" },
+    { title: "Verification Matrix", desc: "Honest verified vs unverified table across Linux, macOS, Windows", href: "#support" },
+    { title: "Security & WSL Notes", desc: "0600 sockets, 192-bit Bearer token, WireGuard PSK, WSL 2", href: "#security" }
   ];
   const searchModal = document.getElementById("searchModal");
   const searchInput = document.getElementById("searchInput");
@@ -1940,115 +1999,93 @@ verified = false</code></pre>
     }
   });
 
-  /* Interactive TUI Simulator */
-  const demoAgents = [
-    {
-      tag: "A1", name: "codex", tier: 1, color: "#ebb068", branch: "hs/codex-1",
-      file: "router.go", state: "editing", detail: "router.go:42",
-      lines: [
-        { n: 39, t: " ", txt: "func Parse(input string) Command {" },
-        { n: 40, t: "-", txt: "    return Command{Text: input}" },
-        { n: 41, t: "+", txt: "    target, rest := splitTarget(input)" },
-        { n: 42, t: "+", txt: "    return matchInstant(target, rest)" },
-        { n: 43, t: " ", txt: "}" }
-      ]
+  /* Interactive Isolated Session Simulator */
+  const targetMeta = {
+    terminal: { label: "terminal (zsh)", readPath: "/screen", writePath: "/send", sampleDetail: "echo 'tests ok'" },
+    chrome:   { label: "Chrome (CDP)", readPath: "/tabs", writePath: "/navigate", sampleDetail: "https://staging.local" },
+    firefox:  { label: "Firefox (BiDi)", readPath: "/tabs", writePath: "/click", sampleDetail: "button#login" },
+    edge:     { label: "Edge / Brave (CDP)", readPath: "/screenshot", writePath: "/type", sampleDetail: "input[name=q]" }
+  };
+  const viaMeta = {
+    unix: {
+      curl: "curl -s --unix-socket \"~/.cache/head_and_shoulder/sessions/misty-zebra-4a/sock\" http://hs/",
+      fwd:  "SSH remote: ssh -N -R /tmp/hs-misty-zebra-4a.sock:~/.cache/.../sock REMOTE"
     },
-    {
-      tag: "A2", name: "aider", tier: 2, color: "#6cc9c6", branch: "hs/aider-1",
-      file: "router.go", state: "working (est.)", detail: "output + file changes",
-      lines: [
-        { n: 12, t: " ", txt: "# PTY output (sanitized, tier 2)" },
-        { n: 13, t: "+", txt: "> Running go test ./internal/router..." },
-        { n: 14, t: "+", txt: "PASS  TestRouteByTagAndName (0.01s)" },
-        { n: 15, t: " ", txt: "# Detected file change (est.): router.go" }
-      ]
+    localhost: {
+      curl: "curl -s -H \"Authorization: Bearer 9f4e2a...8c1d\" http://127.0.0.1:41982/",
+      fwd:  "SSH remote: ssh -N -R 41982:127.0.0.1:41982 REMOTE"
     },
-    {
-      tag: "A3", name: "claude", tier: 3, color: "#c098eb", branch: "main",
-      file: "gate.go", state: "reading", detail: "no control · gate.go:18",
-      lines: [
-        { n: 16, t: " ", txt: "// Destructive instructions require confirmation" },
-        { n: 17, t: " ", txt: "func (g *Gate) Check(text string) Result {" },
-        { n: 18, t: "+", txt: "    return g.matchKeywords(strings.ToLower(text))" },
-        { n: 19, t: " ", txt: "}" }
-      ]
+    all: {
+      curl: "curl -s -H \"Authorization: Bearer 9f4e2a...8c1d\" http://192.168.1.42:41982/",
+      fwd:  "LAN transport: reachable from devices on your local network with Bearer token"
+    },
+    tailscale: {
+      curl: "curl -s -H \"Authorization: Bearer 9f4e2a...8c1d\" http://100.84.12.9:41982/",
+      fwd:  "Tailscale transport: bound exclusively to your 100.x.y.z tailnet IPv4"
+    },
+    tailcat: {
+      curl: "tailcat socks tcomFwWCCcjS5nKN...FpGQEu curl -s -H \"Authorization: Bearer 9f4e2a...8c1d\" http://server.tailcat:41982/",
+      fwd:  "Or forward: tailcat forward tcomFwWCCcjS5nKN...FpGQEu 41982  (ephemeral --key=new, no account needed)"
     }
-  ];
-  const gateKeywords = ["delete", "remove", "rm ", "force push", "--force", "reset --hard", "drop", "deploy", "publish", "pay", "submit", "password", "token", "secret"];
+  };
+  const gateKeywords = ["delete", "remove", "rm ", "force push", "--force", "reset --hard", "drop", "deploy", "publish", "pay", "purchase", "checkout", "submit", "send", "password", "token", "secret"];
 
-  let focusIdx = 0;
-  let scenario = "normal";
-  let flashMsg = { text: "project · 3 agents on main · ? for keys", cls: "" };
+  let curTarget = "terminal";
+  let curVia = "unix";
+  let isRO = false;
+  let isRec = false;
   let gateTimer = null;
   let gateSecs = 5;
   let gatePending = null;
+  let flashMsg = { text: "session active · press r to toggle read-only, c to copy prompt", cls: "" };
+  let auditEvents = [
+    { t: "15:04:01", m: "GET",  p: "/",       s: 200, d: "read API guide", blocked: false },
+    { t: "15:04:03", m: "GET",  p: "/screen", s: 200, d: "1482 bytes", blocked: false },
+    { t: "15:04:06", m: "POST", p: "/send",   s: 200, d: "go test ./...", blocked: false }
+  ];
 
-  function renderTUI() {
-    const a = demoAgents[focusIdx];
-    const isRO = scenario === "readonly";
-    const isConflict = scenario === "conflict";
-    const isWT = scenario === "worktrees";
-    const isVoice = scenario === "voice";
-
-    document.getElementById("tuiTabFile").textContent = a.file + " +";
-    document.getElementById("tuiRepoTop").textContent = (isWT ? "project · worktrees" : "project · main") + "  13:24:05";
-
-    const side = document.getElementById("tuiSidebar");
-    side.innerHTML = `<div class="tui-side-hdr"><span>AGENTS</span><span>●2 ○0 ✓1</span></div>` +
-      demoAgents.map((ag, i) => {
-        const tBadge = isRO ? "T3" : "T" + ag.tier;
-        const sub = isWT ? `[${ag.branch}] ${ag.detail}` : ag.detail;
-        return `<div class="tui-agent-row${i === focusIdx ? " focused" : ""}" data-idx="${i}">
-          <div><span style="color:${ag.color};font-weight:700">${ag.tag}</span> ${ag.name} <span style="color:${tBadge === "T3" ? "#787168" : "#6cc9c6"}">${tBadge}</span></div>
-          <div class="sub">${sub}</div>
-        </div>`;
-      }).join("") +
-      `<div class="tui-side-hdr" style="margin-top:10px"><span>FILES</span><span>2 changed${isConflict ? " · ⚠1" : ""}</span></div>` +
-      `<div style="font-size:10.5px;color:${isConflict ? "#e3776c" : "#e7e2da"}">${isConflict ? "⚠ " : ""}router.go <span style="color:#7fc486">+2</span></div>` +
-      `<div style="font-size:10.5px;color:#a8a096">gate.go <span style="color:#7fc486">+1</span></div>`;
-
-    side.querySelectorAll(".tui-agent-row").forEach(row => {
-      row.addEventListener("click", () => {
-        focusIdx = Number(row.dataset.idx);
-        syncAgentButtons();
-        renderTUI();
-      });
-    });
-
-    const winLeft = document.getElementById("tuiWinLeft");
-    winLeft.innerHTML = `<strong style="color:${a.color}">${a.tag}</strong> ${a.file} [+]` +
-      (isConflict && a.file === "router.go" ? ` <strong style="color:#e3776c">⚠ A1,A2</strong>` : "");
-    document.getElementById("tuiWinRight").textContent = a.state;
-    document.getElementById("tuiWinRight").style.color = a.color;
-
-    document.getElementById("tuiCode").innerHTML = a.lines.map(l => {
-      const cls = l.t === "+" ? " add" : l.t === "-" ? " del" : "";
-      const bar = l.t === " " ? " " : "▎";
-      return `<div class="tui-line${cls}"><span class="ln">${l.n}</span><span class="bar">${bar}</span><span>${l.txt}</span></div>`;
-    }).join("");
-
-    const tBadge = isRO ? "T3" : "T" + a.tier;
-    let rightPills = "";
-    if (isVoice) rightPills += `<span class="tui-pill rec">● REC</span> `;
-    if (isConflict) rightPills += `<span class="tui-pill conflict">⚠ 1 conflict</span> `;
-    if (isRO) rightPills += `<span class="tui-pill ro">READ-ONLY</span> `;
-    rightPills += `<span style="color:#8c847a">auto · follow</span>`;
-
-    document.getElementById("tuiStatus").innerHTML =
-      `<div><span class="tui-pill ${gatePending ? "confirm" : "follow"}">${gatePending ? "CONFIRM" : "FOLLOW"}</span> ` +
-      `<span style="color:${a.color};margin-left:6px">${a.tag} ${a.name} ${tBadge}</span></div><div>${rightPills}</div>`;
-
-    const hint = isRO
-      ? "read-only · ? keys"
-      : (a.tier === 3 ? `${a.tag} ${a.name} (no control)` : `next → ${a.tag} ${a.name} (${tBadge}) · i instruct · v voice`);
-    document.getElementById("tuiMsgbar").innerHTML =
-      `<span class="${flashMsg.cls}">${flashMsg.text}</span><span class="hint">${hint}</span>`;
+  function nowTime() {
+    const d = new Date();
+    return d.toTimeString().slice(0, 8);
   }
 
-  function syncAgentButtons() {
-    document.querySelectorAll("#demoAgentPicker .agent-btn").forEach(b => {
-      b.classList.toggle("active", Number(b.dataset.agent) === focusIdx);
-    });
+  function renderTUI() {
+    const tm = targetMeta[curTarget];
+    const vm = viaMeta[curVia];
+    document.getElementById("tuiHeaderLeft").textContent = "Head & Shoulder · misty-zebra-4a · " + tm.label;
+    document.getElementById("tuiHeaderRight").textContent = "via " + curVia;
+    document.getElementById("tuiCurlLine").textContent = vm.curl;
+    document.getElementById("tuiForwardLine").textContent = vm.fwd;
+    document.getElementById("tuiAuditTitle").textContent = "LIVE AI ACTIVITY (ISOLATED TO " + tm.label.toUpperCase() + ")";
+
+    const list = document.getElementById("tuiAuditList");
+    list.innerHTML = auditEvents.slice(-6).map(ev => {
+      const col = ev.blocked ? "#e3776c" : (ev.m === "POST" ? "#ebb068" : "#e7e2da");
+      return `<div><span style="color:#787168">${ev.t}</span>  <span style="color:${col};font-weight:600">${ev.m.padEnd(4, " ")} ${ev.p.padEnd(11, " ")} ${ev.s}</span>  <span style="color:${col}">${ev.d}</span></div>`;
+    }).join("");
+
+    let rightPills = "";
+    if (isRec) rightPills += `<span class="tui-pill rec">● REC</span> `;
+    rightPills += isRO
+      ? `<span class="tui-pill ro">READ-ONLY (403 writes)</span>`
+      : `<span class="tui-pill follow">READ-WRITE</span>`;
+
+    document.getElementById("tuiStatus").innerHTML =
+      `<div><span class="tui-pill ${gatePending ? "confirm" : "follow"}">${gatePending ? "SAFETY GATE" : "ISOLATED"}</span> ` +
+      `<span style="color:#6cc9c6;margin-left:6px">A1 antigravity</span></div><div>${rightPills}</div>`;
+
+    document.getElementById("tuiMsgbar").innerHTML =
+      `<span class="${flashMsg.cls}">${flashMsg.text}</span><span class="hint">i instruct · v voice · r read-only · Esc×2 STOP</span>`;
+
+    const roBtn = document.getElementById("demoRoBtn");
+    roBtn.textContent = isRO ? "[r] READ-ONLY" : "[r] READ-WRITE";
+    roBtn.classList.toggle("active", !isRO);
+    document.getElementById("demoVoiceBtn").classList.toggle("active", isRec);
+  }
+
+  function pushAudit(method, path, status, detail, blocked) {
+    auditEvents.push({ t: nowTime(), m: method, p: path, s: status, d: detail, blocked });
+    if (auditEvents.length > 12) auditEvents = auditEvents.slice(-12);
   }
 
   function closeGate(msg, cls) {
@@ -2059,12 +2096,12 @@ verified = false</code></pre>
     renderTUI();
   }
 
-  function openGate(target, text, matched) {
+  function openGate(text, matched) {
     if (gateTimer) clearInterval(gateTimer);
-    gatePending = { target, text };
+    gatePending = { text };
     gateSecs = 5;
     document.getElementById("gateTitle").textContent = `SAFETY GATE · CONFIRM (${gateSecs}s)`;
-    document.getElementById("gateMeta").textContent = `Target: ${target.tag} ${target.name} · matched: ${matched.join(", ")}`;
+    document.getElementById("gateMeta").textContent = `Target: A1 antigravity · matched: ${matched.join(", ")}`;
     document.getElementById("gateText").textContent = text;
     document.getElementById("tuiGate").classList.add("open");
     renderTUI();
@@ -2078,61 +2115,63 @@ verified = false</code></pre>
     }, 1000);
   }
 
-  function submitDemo(raw) {
-    const text = raw.trim();
-    if (!text) return;
-    if (scenario === "readonly") {
-      flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
-      renderTUI();
-      return;
+  function executeInSession(text) {
+    const tm = targetMeta[curTarget];
+    if (isRO) {
+      pushAudit("POST", tm.writePath, 403, "blocked (read-only mode)", true);
+      flashMsg = { text: `403 blocked · session is READ-ONLY (press r to allow writes)`, cls: "msg-alert" };
+    } else {
+      pushAudit("POST", tm.writePath, 200, text.slice(0, 36), false);
+      flashMsg = { text: `sent to A1 antigravity → isolated ${tm.label}`, cls: "msg-ok" };
     }
-    const lower = text.toLowerCase();
-    if (lower === "stop all") {
-      flashMsg = { text: "interrupted 2 controllable agents (A1, A2)", cls: "msg-alert" };
-      renderTUI();
-      return;
-    }
-    let target = demoAgents[focusIdx];
-    let body = text;
-    const tagMatch = text.match(/^(A[1-3])\s*[,:]?\s*(.*)$/i);
-    if (tagMatch) {
-      const idx = Number(tagMatch[1][1]) - 1;
-      target = demoAgents[idx];
-      body = tagMatch[2] || text;
-    }
-    if (target.tier === 3) {
-      flashMsg = { text: `${target.tag} ${target.name} is watch-only (no control)`, cls: "msg-alert" };
-      renderTUI();
-      return;
-    }
-    const hits = gateKeywords.filter(kw => body.toLowerCase().includes(kw));
-    if (hits.length > 0) {
-      openGate(target, body, hits);
-      return;
-    }
-    flashMsg = { text: `sent to ${target.tag} ${target.name} (T${target.tier}): "${body}"`, cls: "msg-ok" };
     renderTUI();
   }
 
-  document.querySelectorAll("#demoAgentPicker .agent-btn").forEach(btn => {
+  function submitDemo(raw) {
+    const text = raw.trim();
+    if (!text) return;
+    const hits = gateKeywords.filter(kw => text.toLowerCase().includes(kw));
+    if (hits.length > 0) {
+      openGate(text, hits);
+      return;
+    }
+    executeInSession(text);
+  }
+
+  document.querySelectorAll("#demoTargetPicker .agent-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      focusIdx = Number(btn.dataset.agent);
-      syncAgentButtons();
+      curTarget = btn.dataset.target;
+      document.querySelectorAll("#demoTargetPicker .agent-btn").forEach(b => b.classList.toggle("active", b === btn));
+      const tm = targetMeta[curTarget];
+      pushAudit("GET", tm.readPath, 200, "inspected " + tm.label, false);
+      flashMsg = { text: "switched isolated target → " + tm.label, cls: "msg-ok" };
       renderTUI();
     });
   });
 
-  document.querySelectorAll("#demoScenarios .sc-btn").forEach(btn => {
+  document.querySelectorAll("#demoViaPicker .sc-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      scenario = btn.dataset.sc;
-      document.querySelectorAll("#demoScenarios .sc-btn").forEach(b => b.classList.toggle("active", b === btn));
-      if (scenario === "conflict") flashMsg = { text: "⚠ conflict: router.go touched by A1, A2", cls: "msg-alert" };
-      else if (scenario === "worktrees") flashMsg = { text: "worktrees active · isolated branches shown in sidebar", cls: "msg-ok" };
-      else if (scenario === "voice") flashMsg = { text: "● REC · press v to stop and transcribe · esc to cancel", cls: "msg-alert" };
-      else if (scenario === "readonly") flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
-      else flashMsg = { text: "project · 3 agents on main · ? for keys", cls: "" };
+      curVia = btn.dataset.via;
+      document.querySelectorAll("#demoViaPicker .sc-btn").forEach(b => b.classList.toggle("active", b === btn));
+      flashMsg = { text: "transport switched to " + curVia, cls: "" };
       renderTUI();
     });
+  });
+
+  document.getElementById("demoRoBtn").addEventListener("click", () => {
+    isRO = !isRO;
+    flashMsg = isRO
+      ? { text: "switched to READ-ONLY · all AI write endpoints return 403", cls: "msg-alert" }
+      : { text: "switched to READ-WRITE · AI can act inside the isolated session", cls: "msg-ok" };
+    renderTUI();
+  });
+
+  document.getElementById("demoVoiceBtn").addEventListener("click", () => {
+    isRec = !isRec;
+    flashMsg = isRec
+      ? { text: "● REC · local whisper.cpp (127.0.0.1:8178) · press v to stop", cls: "msg-alert" }
+      : { text: "recording stopped · transcribed locally", cls: "" };
+    renderTUI();
   });
 
   document.getElementById("demoForm").addEventListener("submit", e => {
@@ -2147,19 +2186,17 @@ verified = false</code></pre>
   });
 
   document.getElementById("demoEscBtn").addEventListener("click", () => {
-    if (scenario === "readonly") {
-      flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
-      renderTUI();
-      return;
-    }
-    closeGate("EMERGENCY STOP · interrupted 2 agents (A1, A2)", "msg-alert");
+    isRO = true;
+    isRec = false;
+    closeGate("EMERGENCY STOP · interrupted A1 antigravity AND locked session READ-ONLY", "msg-alert");
   });
 
   document.getElementById("gateCancel").addEventListener("click", () => closeGate("cancelled · not sent", ""));
   document.getElementById("gateConfirm").addEventListener("click", () => {
     if (!gatePending) return;
-    const { target, text } = gatePending;
-    closeGate(`confirmed & sent to ${target.tag} ${target.name}: "${text}"`, "msg-ok");
+    const { text } = gatePending;
+    closeGate("", "");
+    executeInSession(text);
   });
 
   renderTUI();

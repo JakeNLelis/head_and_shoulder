@@ -50,13 +50,13 @@ jobs:
         run: |
           set -euo pipefail
           dirs=""
-          for d in internal/router internal/gate internal/voice internal/ui internal/dispatcher; do
+          for d in internal/router internal/gate internal/voice internal/ui internal/share internal/dispatcher; do
             if [ -d "$d" ]; then
               dirs="$dirs $d"
             fi
           done
           if [ -n "$dirs" ]; then
-            if grep -rnEi '\b(claude|codex|gemini|opencode|omp|aider|goose)\b' $dirs; then
+            if grep -rnEi '\b(claude|codex|gemini|antigravity|opencode|omp|aider|goose)\b' $dirs; then
               echo "ERROR: agent name found in core package"
               exit 1
             fi

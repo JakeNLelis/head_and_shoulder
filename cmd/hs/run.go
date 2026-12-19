@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -12,12 +13,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
-	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
+	"github.com/JakeNLelis/head_and_shoulder/internal/share"
 	"github.com/JakeNLelis/head_and_shoulder/internal/ui"
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
-// stringList collects repeatable string flags (e.g. --profile a --profile b).
 type stringList []string
 
 func (s *stringList) String() string { return strings.Join(*s, ",") }
@@ -26,7 +25,6 @@ func (s *stringList) Set(v string) error {
 	return nil
 }
 
-// splitDashDash separates arguments before and after the first "--" token.
 func splitDashDash(args []string) (before, after []string, hasSep bool) {
 	for i, a := range args {
 		if a == "--" {
@@ -36,10 +34,6 @@ func splitDashDash(args []string) (before, after []string, hasSep bool) {
 	return args, nil, false
 }
 
-// resolveRunProfile selects and configures the agent Profile for "run".
-// If profileName is empty, it constructs a tier-2 generic profile from cmdArgs.
-// If profileName is set, it looks up the merged profile and optionally
-// overrides its command/args when cmdArgs is non-empty.
 func resolveRunProfile(profiles map[string]agent.Profile, profileName string, cmdArgs []string) (agent.Profile, error) {
 	if profileName == "" {
 		if len(cmdArgs) == 0 {
@@ -66,7 +60,6 @@ func resolveRunProfile(profiles map[string]agent.Profile, profileName string, cm
 	return prof, nil
 }
 
-// resolveRunProfiles resolves one or more agent profiles for "run".
 func resolveRunProfiles(profiles map[string]agent.Profile, profileNames []string, cmdArgs []string) ([]agent.Profile, error) {
 	if len(profileNames) <= 1 {
 		name := ""
@@ -99,26 +92,24 @@ func runCmd(args []string) {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	var profileNames stringList
 	fs.Var(&profileNames, "profile", "agent profile name from defaults or config.toml (repeatable)")
-	dirFlag := fs.String("dir", ".", "working directory for the agent and watcher")
-	listProfiles := fs.Bool("list", false, "list configured agent profiles and exit")
-	worktrees := fs.Bool("worktrees", false, "start each launched agent in its own git worktree and branch")
+	shareFlag := fs.String("share", "", "isolated target to share: terminal, chrome, firefox, edge, brave, chromium, safari")
+	viaFlag := fs.String("via", "", "transport: unix, localhost, all, tailscale, or tailcat")
+	portFlag := fs.Int("port", 0, "TCP port for localhost/all/tailscale/tailcat (0 = ephemeral)")
+	cdpURL := fs.String("cdp-url", "", "attach to an already-running Chromium CDP URL")
+	readOnly := fs.Bool("read-only", false, "start the shared session in read-only mode (blocks AI writes)")
 	useResume := fs.Bool("resume", false, "use the profile's resume_command fallback instead of a PTY")
-	since := fs.Duration("since", time.Hour, "show sessions with activity in this period")
-	splits := fs.Bool("splits", false, "start with one split per agent")
-	signs := fs.Bool("signs", false, "show changes as signs instead of inline deleted lines")
-	all := fs.Bool("all", false, "watch the agents of all projects, not only of dir")
-	hideDone := fs.Bool("hide-done", false, "hide the agents that are done")
-	readOnly := fs.Bool("read-only", false, "disable all agent control and microphone")
+	noPrompt := fs.Bool("no-prompt", false, "do not automatically send the isolated session connection prompt to the agent")
+	listProfiles := fs.Bool("list", false, "list configured agent profiles and installation status")
+
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: hs run [--profile NAME] [flags] -- <command...>")
-		fmt.Fprintln(os.Stderr, "       hs run --profile NAME [--profile NAME2] [--worktrees] [flags]")
+		fmt.Fprintln(os.Stderr, "Usage: hs run [--profile NAME] [--share TARGET] [--via TRANSPORT] [flags] -- [command...]")
 		fmt.Fprintln(os.Stderr, "       hs run --list")
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "Launch one or more coding agents inside PTYs (or via --resume) and open the TUI.")
+		fmt.Fprintln(os.Stderr, "Starts an isolated shared terminal or browser session, launches the agent")
+		fmt.Fprintln(os.Stderr, "(offering [y/N] install if missing), and opens the voice/text control TUI.")
 		fmt.Fprintln(os.Stderr)
 		fs.PrintDefaults()
 	}
-
 	if err := fs.Parse(flagArgs); err != nil {
 		os.Exit(2)
 	}
@@ -138,35 +129,44 @@ func runCmd(args []string) {
 		return
 	}
 
-	if *readOnly {
-		fmt.Fprintln(os.Stderr, "hs run: --read-only disables all agent control; run 'hs --read-only' to watch without launching an agent")
-		os.Exit(2)
-	}
-
 	launchProfiles, err := resolveRunProfiles(profiles, profileNames, cmdArgs)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hs run:", err)
 		os.Exit(2)
 	}
 
-	dir := dirArg([]string{*dirFlag})
-	set := flagsSet(fs)
-	defaults(set, cfg, since, all)
-	if cfg.Splits != nil && !set["splits"] {
-		*splits = *cfg.Splits
-	}
-	if cfg.Signs != nil && !set["signs"] {
-		*signs = *cfg.Signs
-	}
-	if cfg.HideDone != nil && !set["hide-done"] {
-		*hideDone = *cfg.HideDone
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Check each requested agent binary; if missing, prompt [y/N] before downloading.
+	for _, prof := range launchProfiles {
+		if err := agent.EnsureInstalled(ctx, prof, os.Stdin, os.Stderr, nil); err != nil {
+			if errors.Is(err, agent.ErrInstallDeclined) {
+				fmt.Fprintln(os.Stderr, "hs run: cancelled (agent not installed)")
+				os.Exit(1)
+			}
+			fmt.Fprintln(os.Stderr, "hs run:", err)
+			os.Exit(1)
+		}
 	}
 
-	keys, err := ui.NewKeymap(cfg.Keys)
+	set := flagsSet(fs)
+	targetKind, viaKind, port, ro, cdp := resolveShareDefaults(cfg, set, *shareFlag, *viaFlag, *portFlag, *readOnly, *cdpURL)
+	targets := share.AvailableTargets(cfg.Share.Browsers)
+	idx := findTargetIndex(targets, targetKind)
+
+	srv, err := share.StartSession(ctx, share.LaunchOptions{
+		Target:   targets[idx],
+		Via:      viaKind,
+		Port:     port,
+		ReadOnly: ro,
+		CDPURL:   cdp,
+	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
-		os.Exit(2)
+		fmt.Fprintln(os.Stderr, "hs run: start shared session:", err)
+		os.Exit(1)
 	}
+	defer srv.Close()
 
 	rec, stt, err := buildVoice(cfg, false)
 	if err != nil {
@@ -174,67 +174,48 @@ func runCmd(args []string) {
 		os.Exit(2)
 	}
 
-	r := repo.Open(dir)
-	if *worktrees && !r.Git {
-		fmt.Fprintln(os.Stderr, "hs run: --worktrees requires a git repository")
-		os.Exit(2)
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
 	mgr := agent.NewManager()
 	defer mgr.CloseAll()
 
-	var createdWTs []repo.Worktree
 	for _, prof := range launchProfiles {
-		agentDir := r.Root
-		if *worktrees {
-			wt, err := repo.CreateWorktree(r.Root, prof.Name, "")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "hs run:", err)
-				os.Exit(1)
-			}
-			createdWTs = append(createdWTs, wt)
-			agentDir = wt.Path
-		}
 		var ctrl agent.Controlled
 		if *useResume {
-			ctrl, err = agent.StartResume(ctx, prof, agent.ResumeOptions{Dir: agentDir})
+			ctrl, err = agent.StartResume(ctx, prof, agent.ResumeOptions{})
 		} else {
-			ctrl, err = agent.StartPTY(ctx, prof, agent.PTYOptions{Dir: agentDir})
+			ctrl, err = agent.StartPTY(ctx, prof, agent.PTYOptions{})
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hs run:", err)
 			os.Exit(1)
 		}
 		mgr.Add(ctrl)
-	}
-
-	extraRoots := worktreeRoots(r)
-	_ = mgr.StartFileWatch(r.Root)
-	for _, er := range extraRoots {
-		_ = mgr.AddFileWatch(er)
-	}
-
-	w := watch.New(watch.Options{Root: r.Root, ExtraRoots: extraRoots, All: *all, Since: *since})
-	m := ui.New(r, w, ui.Options{
-		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg),
-		Recorder: rec, STT: stt,
-	})
-	p := tea.NewProgram(m)
-
-	go w.Run(ctx, func(s watch.Snapshot) { p.Send(ui.Snapshot(s)) })
-	_, err = p.Run()
-	cancel()
-	if len(createdWTs) > 0 {
-		fmt.Fprintln(os.Stderr, "hs: created git worktrees (kept so uncommitted work is not lost):")
-		for _, wt := range createdWTs {
-			fmt.Fprintf(os.Stderr, "  branch %-20s  %s\n", wt.Branch, wt.Path)
+		if !*noPrompt {
+			// Give the CLI a brief moment to initialize before sending the isolated session prompt.
+			prompt := srv.AgentPrompt()
+			go func(c agent.Controlled) {
+				time.Sleep(1500 * time.Millisecond)
+				if c.Running() {
+					_ = c.Send(prompt)
+				}
+			}(ctrl)
 		}
 	}
-	if err != nil {
+
+	m := ui.New(ctx, ui.Options{
+		Targets:    targets,
+		DefaultIdx: idx,
+		Via:        viaKind,
+		Port:       port,
+		ReadOnly:   ro,
+		CDPURL:     cdp,
+		Server:     srv,
+		Controller: mgr,
+		Gate:       buildGate(cfg),
+		Recorder:   rec,
+		STT:        stt,
+	})
+	p := tea.NewProgram(m)
+	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(1)
 	}
@@ -248,14 +229,15 @@ func printProfiles(profiles map[string]agent.Profile) {
 	sort.Strings(names)
 	for _, name := range names {
 		p := profiles[name]
+		inst := "not installed"
+		if agent.IsInstalled(p.Command) {
+			inst = "installed"
+		}
 		status := "unverified"
 		if p.Verified {
 			status = "verified"
-			if p.VerifiedVersion != "" || p.VerifiedOS != "" {
-				status += " (" + strings.TrimSpace(p.VerifiedVersion+" "+p.VerifiedOS) + ")"
-			}
 		}
-		fmt.Printf("%-12s tier=%d parser=%-10s paste=%-9s status=%s command=%s\n",
-			p.Name, p.Tier(), p.LogParser, p.Paste, status, p.Command)
+		fmt.Printf("%-14s cmd=%-10s %-14s paste=%-9s profile=%s\n",
+			p.Name, p.Command, inst, p.Paste, status)
 	}
 }

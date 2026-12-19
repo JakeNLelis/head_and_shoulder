@@ -17,39 +17,30 @@ const (
 	bracketedPasteEnd   = "\x1b[201~"
 )
 
-// knownParsers lists the built-in session log parser IDs in internal/watch.
-var knownParsers = map[string]bool{
-	"":         true,
-	"none":     true,
-	"claude":   true,
-	"codex":    true,
-	"gemini":   true,
-	"opencode": true,
-	"omp":      true,
-}
-
-// Profile describes how head_and_shoulder launches, watches, and talks to a
-// CLI coding agent. All per-agent control differences live here as data.
+// Profile describes how hs launches, installs (if agreed), and talks to a CLI
+// coding agent. All per-agent differences live here as data.
 type Profile struct {
 	Name            string
 	Command         string
 	Args            []string
-	LogParser       string // built-in parser id, or "none" for tier 2
 	Paste           string // "bracketed" | "raw"
 	Submit          string // bytes sent after the instruction text
 	Interrupt       string // bytes sent to interrupt a running turn
 	ApproveYes      string // bytes sent to approve a prompt (empty = unsupported)
 	ApproveNo       string // bytes sent to deny a prompt (empty = unsupported)
 	ResumeCommand   string // optional template with {text} placeholder
+	InstallLinux    string // official Linux install command (prompted [y/N] if binary missing)
+	InstallDarwin   string // official macOS install command (prompted [y/N] if binary missing)
+	InstallWindows  string // official Windows PowerShell install command (prompted [y/N] if binary missing)
+	BuiltIn         bool   // true for built-in profiles
 	Verified        bool   // true only after confirmed in a real run
 	VerifiedVersion string // agent CLI version tested
 	VerifiedOS      string // OS tested on
 }
 
-// Tier returns 1 when the profile has a built-in session log parser, or 2 for
-// generic PTY + filesystem watching.
+// Tier returns 1 for built-in profiles and 2 for user/generic CLI agents.
 func (p Profile) Tier() int {
-	if p.LogParser != "" && p.LogParser != "none" {
+	if p.BuiltIn {
 		return 1
 	}
 	return 2
@@ -59,9 +50,6 @@ func (p Profile) Tier() int {
 func (p Profile) Validate() error {
 	if p.Paste != PasteBracketed && p.Paste != PasteRaw {
 		return fmt.Errorf("agent profile %q: paste must be %q or %q, got %q", p.Name, PasteBracketed, PasteRaw, p.Paste)
-	}
-	if !knownParsers[p.LogParser] {
-		return fmt.Errorf("agent profile %q: unknown log_parser %q", p.Name, p.LogParser)
 	}
 	if p.Submit == "" {
 		return fmt.Errorf("agent profile %q: submit sequence must not be empty", p.Name)
@@ -91,8 +79,8 @@ func (p Profile) SubmitBytes() []byte {
 	return []byte(p.Submit)
 }
 
-// GenericProfile returns a tier-2 generic profile for running any CLI agent
-// without a named profile.
+// GenericProfile returns a generic profile for running any CLI agent without a
+// named profile.
 func GenericProfile(command string, args []string) Profile {
 	name := commandName(command)
 	if name == "" {
@@ -102,12 +90,12 @@ func GenericProfile(command string, args []string) Profile {
 		Name:       name,
 		Command:    command,
 		Args:       slices.Clone(args),
-		LogParser:  "none",
 		Paste:      PasteRaw,
 		Submit:     "\r",
 		Interrupt:  "\x03", // Ctrl+C
 		ApproveYes: "",
 		ApproveNo:  "",
+		BuiltIn:    false,
 		Verified:   false,
 	}
 }
@@ -127,71 +115,82 @@ func commandName(cmd string) string {
 	return s
 }
 
-// DefaultProfiles returns the built-in default profiles for the agents whose
-// session logs shoulder already parses.
+// DefaultProfiles returns the built-in default profiles.
 //
 // IMPORTANT: Every default key sequence below is UNVERIFIED until confirmed in
 // a real run against the installed agent CLI on each OS, so Verified is false.
 func DefaultProfiles() map[string]Profile {
 	return map[string]Profile{
 		"claude": {
-			Name:       "claude",
-			Command:    "claude",
-			Args:       nil,
-			LogParser:  "claude",
-			Paste:      PasteBracketed,
-			Submit:     "\r",
-			Interrupt:  "\x1b", // Esc (UNVERIFIED)
-			ApproveYes: "y",    // UNVERIFIED
-			ApproveNo:  "n",    // UNVERIFIED
-			Verified:   false,
+			Name:           "claude",
+			Command:        "claude",
+			Args:           nil,
+			Paste:          PasteBracketed,
+			Submit:         "\r",
+			Interrupt:      "\x1b", // Esc (UNVERIFIED)
+			ApproveYes:     "y",    // UNVERIFIED
+			ApproveNo:      "n",    // UNVERIFIED
+			InstallLinux:   "curl -fsSL https://claude.ai/install.sh | bash",
+			InstallDarwin:  "curl -fsSL https://claude.ai/install.sh | bash",
+			InstallWindows: "irm https://claude.ai/install.ps1 | iex",
+			BuiltIn:        true,
+			Verified:       false,
 		},
 		"codex": {
-			Name:       "codex",
-			Command:    "codex",
-			Args:       nil,
-			LogParser:  "codex",
-			Paste:      PasteBracketed,
-			Submit:     "\r",
-			Interrupt:  "\x1b", // Esc (UNVERIFIED)
-			ApproveYes: "y",    // UNVERIFIED
-			ApproveNo:  "n",    // UNVERIFIED
-			Verified:   false,
+			Name:           "codex",
+			Command:        "codex",
+			Args:           nil,
+			Paste:          PasteBracketed,
+			Submit:         "\r",
+			Interrupt:      "\x1b", // Esc (UNVERIFIED)
+			ApproveYes:     "y",    // UNVERIFIED
+			ApproveNo:      "n",    // UNVERIFIED
+			InstallLinux:   "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+			InstallDarwin:  "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+			InstallWindows: "irm https://chatgpt.com/codex/install.ps1 | iex",
+			BuiltIn:        true,
+			Verified:       false,
 		},
-		"gemini": {
-			Name:       "gemini",
-			Command:    "gemini",
-			Args:       nil,
-			LogParser:  "gemini",
-			Paste:      PasteBracketed,
-			Submit:     "\r",
-			Interrupt:  "\x1b", // Esc (UNVERIFIED)
-			ApproveYes: "y",    // UNVERIFIED
-			ApproveNo:  "n",    // UNVERIFIED
-			Verified:   false,
+		"antigravity": {
+			Name:           "antigravity",
+			Command:        "agy",
+			Args:           nil,
+			Paste:          PasteBracketed,
+			Submit:         "\r",
+			Interrupt:      "\x1b", // Esc (UNVERIFIED)
+			ApproveYes:     "y",    // UNVERIFIED
+			ApproveNo:      "n",    // UNVERIFIED
+			InstallLinux:   "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+			InstallDarwin:  "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+			InstallWindows: "irm https://antigravity.google/cli/install.ps1 | iex",
+			BuiltIn:        true,
+			Verified:       false,
 		},
 		"opencode": {
-			Name:       "opencode",
-			Command:    "opencode",
-			Args:       nil,
-			LogParser:  "opencode",
-			Paste:      PasteBracketed,
-			Submit:     "\r",
-			Interrupt:  "\x1b", // Esc (UNVERIFIED)
-			ApproveYes: "",     // UNVERIFIED
-			ApproveNo:  "",     // UNVERIFIED
-			Verified:   false,
+			Name:           "opencode",
+			Command:        "opencode",
+			Args:           nil,
+			Paste:          PasteBracketed,
+			Submit:         "\r",
+			Interrupt:      "\x1b", // Esc (UNVERIFIED)
+			ApproveYes:     "",     // UNVERIFIED
+			ApproveNo:      "",     // UNVERIFIED
+			InstallLinux:   "curl -fsSL https://opencode.ai/v2/install | bash",
+			InstallDarwin:  "curl -fsSL https://opencode.ai/v2/install | bash",
+			InstallWindows: "npm install -g @opencode/cli@latest",
+			BuiltIn:        true,
+			Verified:       false,
 		},
 		"omp": {
 			Name:       "omp",
 			Command:    "omp",
 			Args:       nil,
-			LogParser:  "omp",
 			Paste:      PasteBracketed,
 			Submit:     "\r",
 			Interrupt:  "\x1b", // Esc (UNVERIFIED)
 			ApproveYes: "",     // UNVERIFIED
 			ApproveNo:  "",     // UNVERIFIED
+			BuiltIn:    true,
 			Verified:   false,
 		},
 	}
@@ -199,9 +198,8 @@ func DefaultProfiles() map[string]Profile {
 
 // MergeProfiles merges user [agents.<name>] config tables over base defaults.
 // Existing profiles have only their explicitly configured fields overridden;
-// new profile names start from generic defaults (tier 2, raw paste, \r submit,
-// Ctrl+C interrupt) so adding any open-source agent requires only a config
-// entry and no recompilation.
+// new profile names start from generic defaults so adding any open-source
+// agent requires only a config entry and no recompilation.
 func MergeProfiles(base map[string]Profile, overrides map[string]config.AgentProfile) (map[string]Profile, error) {
 	out := make(map[string]Profile, len(base)+len(overrides))
 	for k, v := range base {
@@ -214,10 +212,10 @@ func MergeProfiles(base map[string]Profile, overrides map[string]config.AgentPro
 			p = Profile{
 				Name:      name,
 				Command:   name,
-				LogParser: "none",
 				Paste:     PasteRaw,
 				Submit:    "\r",
 				Interrupt: "\x03",
+				BuiltIn:   false,
 				Verified:  false,
 			}
 		}
@@ -226,9 +224,6 @@ func MergeProfiles(base map[string]Profile, overrides map[string]config.AgentPro
 		}
 		if ov.Args != nil {
 			p.Args = slices.Clone(*ov.Args)
-		}
-		if ov.LogParser != nil {
-			p.LogParser = *ov.LogParser
 		}
 		if ov.Paste != nil {
 			p.Paste = *ov.Paste
@@ -247,6 +242,15 @@ func MergeProfiles(base map[string]Profile, overrides map[string]config.AgentPro
 		}
 		if ov.ResumeCommand != nil {
 			p.ResumeCommand = *ov.ResumeCommand
+		}
+		if ov.InstallLinux != nil {
+			p.InstallLinux = *ov.InstallLinux
+		}
+		if ov.InstallDarwin != nil {
+			p.InstallDarwin = *ov.InstallDarwin
+		}
+		if ov.InstallWindows != nil {
+			p.InstallWindows = *ov.InstallWindows
 		}
 		if ov.Verified != nil {
 			p.Verified = *ov.Verified

@@ -258,3 +258,44 @@ api_key_env = "OPENAI_API_KEY"
 		}
 	}
 }
+
+func TestParseShareAndInstallConfig(t *testing.T) {
+	c, err := Parse([]byte(`
+[share]
+target = "firefox"
+via = "tailcat"
+read_only = true
+port = 9099
+cdp_url = "http://127.0.0.1:9222"
+
+[share.browsers.vivaldi]
+command = "vivaldi"
+args = ["--no-first-run"]
+protocol = "cdp"
+
+[agents.custom]
+command = "custom-cli"
+install_linux = "curl -fsSL https://example.com/install.sh | bash"
+install_darwin = "brew install custom-cli"
+install_windows = "scoop install custom-cli"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Share.Target == nil || *c.Share.Target != "firefox" ||
+		c.Share.Via == nil || *c.Share.Via != "tailcat" ||
+		c.Share.ReadOnly == nil || !*c.Share.ReadOnly ||
+		c.Share.Port == nil || *c.Share.Port != 9099 ||
+		c.Share.CDPURL == nil || *c.Share.CDPURL != "http://127.0.0.1:9222" {
+		t.Fatalf("share config: %+v", c.Share)
+	}
+	bp, ok := c.Share.Browsers["vivaldi"]
+	if !ok || bp.Command == nil || *bp.Command != "vivaldi" || bp.Protocol == nil || *bp.Protocol != "cdp" ||
+		bp.Args == nil || !reflect.DeepEqual(*bp.Args, []string{"--no-first-run"}) {
+		t.Fatalf("custom browser: %+v", bp)
+	}
+	ag := c.Agents["custom"]
+	if ag.InstallLinux == nil || ag.InstallDarwin == nil || ag.InstallWindows == nil {
+		t.Fatalf("install commands missing: %+v", ag)
+	}
+}

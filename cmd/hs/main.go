@@ -1,5 +1,7 @@
-// head_and_shoulder watches coding agents work in a project and lets you
-// instruct them live by text or voice. Forked from github.com/bjarneo/shoulder.
+// hs (Head & Shoulder) shares an isolated terminal or browser session over a
+// Unix socket (with SSH reverse forwarding), localhost, LAN, Tailscale, or
+// Tailcat, and lets you instruct any coding agent by text or local Whisper
+// voice strictly inside that shared session.
 package main
 
 import (
@@ -7,31 +9,24 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
 	"github.com/JakeNLelis/head_and_shoulder/internal/config"
 	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
-	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
+	"github.com/JakeNLelis/head_and_shoulder/internal/share"
 	"github.com/JakeNLelis/head_and_shoulder/internal/ui"
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
-// version is set at build time with -ldflags "-X main.version=v0.2.0".
+// version is set at build time with -ldflags "-X main.version=v0.1.1".
 var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "status":
-			status(os.Args[2:])
-			return
 		case "run":
 			runCmd(os.Args[2:])
 			return
@@ -40,31 +35,32 @@ func main() {
 			return
 		}
 	}
-	since := flag.Duration("since", time.Hour, "show sessions with activity in this period")
-	splits := flag.Bool("splits", false, "start with one split per agent")
-	signs := flag.Bool("signs", false, "show changes as signs instead of inline deleted lines")
-	all := flag.Bool("all", false, "watch the agents of all projects, not only of dir")
-	hideDone := flag.Bool("hide-done", false, "hide the agents that are done")
-	readOnly := flag.Bool("read-only", false, "disable all agent control and microphone (watch-only mode)")
-	tmuxPane := flag.String("tmux-pane", "", "attach to an existing tmux pane target (Linux/macOS only)")
+
+	shareFlag := flag.String("share", "", "target to share: terminal, chrome, firefox, edge, brave, chromium, safari, or custom browser")
+	viaFlag := flag.String("via", "", "transport: unix, localhost, all, tailscale, or tailcat")
+	portFlag := flag.Int("port", 0, "TCP port for localhost/all/tailscale/tailcat (0 = ephemeral)")
+	readOnly := flag.Bool("read-only", false, "start shared session in read-only mode (blocks all AI write endpoints)")
+	cdpURL := flag.String("cdp-url", "", "attach to an already-running Chromium CDP URL (e.g. http://127.0.0.1:9222)")
+	startNow := flag.Bool("start", false, "skip the setup picker and start sharing immediately")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: hs [flags] [dir]")
+		fmt.Fprintln(os.Stderr, "Usage: hs [flags]")
 		fmt.Fprintln(os.Stderr, "       hs run [--profile NAME] [flags] -- <command...>")
+		fmt.Fprintln(os.Stderr, "       hs run --list")
 		fmt.Fprintln(os.Stderr, "       hs devices")
-		fmt.Fprintln(os.Stderr, "       hs status [flags] [dir]")
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "Watch and instruct coding agents working in dir, or in the current directory.")
-		fmt.Fprintln(os.Stderr, "hs status prints one line about the agents, for a status bar.")
+		fmt.Fprintln(os.Stderr, "Share an isolated terminal or browser session (Unix socket + SSH forward,")
+		fmt.Fprintln(os.Stderr, "localhost, LAN, Tailscale, or Tailcat) and instruct any coding agent by text or voice.")
 		fmt.Fprintln(os.Stderr)
 		flag.PrintDefaults()
 		p, _ := config.Path()
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "To change the defaults and the keys, edit "+p+", or the file in HS_CONFIG / HEAD_AND_SHOULDER_CONFIG.")
+		fmt.Fprintln(os.Stderr, "Config file: "+p+" (override with HS_CONFIG or HEAD_AND_SHOULDER_CONFIG)")
 	}
-	args, _ := parseArgs(flag.CommandLine, os.Args[1:])
+	flag.Parse()
+
 	if *showVersion {
-		// go install builds carry the module version instead of ldflags.
 		if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "(devel)" && info.Main.Version != "" {
 			version = info.Main.Version
 		}
@@ -72,145 +68,96 @@ func main() {
 		return
 	}
 
-	dir := dirArg(args)
 	cfg := loadConfig()
 	set := flagsSet(flag.CommandLine)
-	defaults(set, cfg, since, all)
-	if cfg.Splits != nil && !set["splits"] {
-		*splits = *cfg.Splits
-	}
-	if cfg.Signs != nil && !set["signs"] {
-		*signs = *cfg.Signs
-	}
-	if cfg.HideDone != nil && !set["hide-done"] {
-		*hideDone = *cfg.HideDone
-	}
-	keys, err := ui.NewKeymap(cfg.Keys)
+	targetKind, viaKind, port, ro, cdp := resolveShareDefaults(cfg, set, *shareFlag, *viaFlag, *portFlag, *readOnly, *cdpURL)
+
+	targets := share.AvailableTargets(cfg.Share.Browsers)
+	defaultIdx := findTargetIndex(targets, targetKind)
+
+	rec, stt, err := buildVoice(cfg, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
-
-	rec, stt, err := buildVoice(cfg, *readOnly)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
-		os.Exit(2)
-	}
-
-	if *readOnly && *tmuxPane != "" {
-		fmt.Fprintln(os.Stderr, "hs: --read-only disables all agent control and cannot be combined with --tmux-pane")
-		os.Exit(2)
-	}
-
-	r := repo.Open(dir)
-	extraRoots := worktreeRoots(r)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	var mgr *agent.Manager
-	if !*readOnly {
-		profiles, err := agent.MergeProfiles(agent.DefaultProfiles(), cfg.Agents)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
-			os.Exit(2)
-		}
-		attached, err := agent.AttachTmux(ctx, r.Root, extraRoots, profiles, *tmuxPane, "")
+	var srv *share.Server
+	if *startNow {
+		srv, err = share.StartSession(ctx, share.LaunchOptions{
+			Target:   targets[defaultIdx],
+			Via:      viaKind,
+			Port:     port,
+			ReadOnly: ro,
+			CDPURL:   cdp,
+		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hs:", err)
-			os.Exit(2)
+			os.Exit(1)
 		}
-		if len(attached) > 0 {
-			mgr = agent.NewManager()
-			for _, a := range attached {
-				mgr.Add(a)
-			}
-			defer mgr.CloseAll()
-		}
+		defer srv.Close()
 	}
 
-	w := watch.New(watch.Options{Root: r.Root, ExtraRoots: extraRoots, All: *all, Since: *since})
-	m := ui.New(r, w, ui.Options{
-		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg), ReadOnly: *readOnly,
-		Recorder: rec, STT: stt,
+	m := ui.New(ctx, ui.Options{
+		Targets:    targets,
+		DefaultIdx: defaultIdx,
+		Via:        viaKind,
+		Port:       port,
+		ReadOnly:   ro,
+		CDPURL:     cdp,
+		Server:     srv,
+		Gate:       buildGate(cfg),
+		Recorder:   rec,
+		STT:        stt,
 	})
 	p := tea.NewProgram(m)
-
-	go w.Run(ctx, func(s watch.Snapshot) { p.Send(ui.Snapshot(s)) })
-	_, err = p.Run()
-	cancel()
-	if err != nil {
+	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(1)
 	}
-}
-
-// worktreeRoots returns paths of any linked git worktrees of r (excluding r.Root).
-func worktreeRoots(r *repo.Repo) []string {
-	if !r.Git {
-		return nil
-	}
-	wts, err := repo.ListWorktrees(r.Root)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, wt := range wts {
-		if wt.Path != "" && wt.Path != r.Root {
-			out = append(out, wt.Path)
-		}
-	}
-	return out
-}
-
-// parseArgs parses the flags in args, also the flags after the dir
-// argument, such as "shoulder ~/proj --all". It returns the arguments that
-// are not flags. The arguments after "--" are never flags.
-func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
-	var rest []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		left := fs.Args()
-		if used := len(args) - len(left); used > 0 && args[used-1] == "--" {
-			return append(rest, left...), nil
-		}
-		if len(left) == 0 {
-			return rest, nil
-		}
-		rest = append(rest, left[0])
-		args = left[1:]
+	if active := m.Server(); active != nil {
+		_ = active.Close()
 	}
 }
 
-// dirArg returns the directory argument, or ".". It stops the program when
-// the argument is not a directory, or when there is more than one argument.
-func dirArg(args []string) string {
-	dir, err := dirOf(args)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "hs:", err)
-		os.Exit(2)
+func resolveShareDefaults(cfg config.Config, set map[string]bool, target, via string, port int, ro bool, cdp string) (share.TargetKind, share.ViaKind, int, bool, string) {
+	if !set["share"] && cfg.Share.Target != nil {
+		target = *cfg.Share.Target
 	}
-	return dir
+	if target == "" {
+		target = string(share.TargetTerminal)
+	}
+	if !set["via"] && cfg.Share.Via != nil {
+		via = *cfg.Share.Via
+	}
+	if via == "" {
+		via = string(share.ViaUnix)
+	}
+	if !set["port"] && cfg.Share.Port != nil {
+		port = *cfg.Share.Port
+	}
+	if !set["read-only"] && cfg.Share.ReadOnly != nil {
+		ro = *cfg.Share.ReadOnly
+	}
+	if !set["cdp-url"] && cfg.Share.CDPURL != nil {
+		cdp = *cfg.Share.CDPURL
+	}
+	return share.TargetKind(strings.ToLower(strings.TrimSpace(target))),
+		share.ViaKind(strings.ToLower(strings.TrimSpace(via))),
+		port, ro, strings.TrimSpace(cdp)
 }
 
-// dirOf returns the directory argument, or "." when there is none.
-func dirOf(args []string) (string, error) {
-	switch len(args) {
-	case 0:
-		return ".", nil
-	case 1:
-		if st, err := os.Stat(args[0]); err != nil || !st.IsDir() {
-			return "", fmt.Errorf("%s is not a directory", args[0])
+func findTargetIndex(targets []share.TargetOption, kind share.TargetKind) int {
+	for i, t := range targets {
+		if strings.EqualFold(string(t.Kind), string(kind)) || strings.EqualFold(t.Label, string(kind)) {
+			return i
 		}
-		return args[0], nil
 	}
-	return "", fmt.Errorf("give one directory, not %d: %s", len(args), strings.Join(args, " "))
+	return 0
 }
 
-// buildGate constructs the safety gate from config.toml [gate] overrides.
 func buildGate(cfg config.Config) *gate.Gate {
 	var kws []string
 	if cfg.Gate.Keywords != nil {
@@ -223,7 +170,6 @@ func buildGate(cfg config.Config) *gate.Gate {
 	return gate.New(kws, countdown)
 }
 
-// loadConfig reads the config file. It stops the program on an error.
 func loadConfig() config.Config {
 	cfg, err := config.Load()
 	if err != nil {
@@ -233,57 +179,8 @@ func loadConfig() config.Config {
 	return cfg
 }
 
-// flagsSet returns the flags that the command line sets.
 func flagsSet(fs *flag.FlagSet) map[string]bool {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	return set
-}
-
-// defaults applies the config values of the flags that the command line
-// does not set.
-func defaults(set map[string]bool, cfg config.Config, since *time.Duration, all *bool) {
-	if cfg.Since != nil && !set["since"] {
-		*since = *cfg.Since
-	}
-	if cfg.All != nil && !set["all"] {
-		*all = *cfg.All
-	}
-}
-
-// editor returns the editor command: the config value, then VISUAL, then
-// EDITOR, then vi.
-func editor(cfg config.Config) string {
-	for _, e := range []string{cfg.Editor, os.Getenv("VISUAL"), os.Getenv("EDITOR")} {
-		if e == "" {
-			continue
-		}
-		// omarchy-launch-editor puts "--" before its arguments, so the
-		// editor reads "+LINE" as a file name. Run the editor that Omarchy
-		// selects instead.
-		if f := config.SplitCommand(e); len(f) > 0 && filepath.Base(f[0]) == "omarchy-launch-editor" {
-			return omarchyEditor()
-		}
-		return e
-	}
-	return "vi"
-}
-
-// omarchyEditor returns the editor that Omarchy selects, the way
-// omarchy-launch-editor finds it: the first line of its defaults file, or
-// nvim when the file is missing or the editor is not installed.
-func omarchyEditor() string {
-	h, _ := os.UserHomeDir()
-	ed := ""
-	if b, err := os.ReadFile(filepath.Join(h, ".local", "state", "omarchy", "defaults", "editor")); err == nil {
-		ed, _, _ = strings.Cut(string(b), "\n")
-		ed = strings.TrimSpace(ed)
-	}
-	if ed == "sublime_text" {
-		ed = "subl"
-	}
-	if _, err := exec.LookPath(ed); ed == "" || err != nil {
-		ed = "nvim"
-	}
-	return ed
 }

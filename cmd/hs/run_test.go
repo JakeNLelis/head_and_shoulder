@@ -25,14 +25,13 @@ func TestResolveRunProfile(t *testing.T) {
 			Name:      "alpha",
 			Command:   "alpha-bin",
 			Args:      []string{"--default"},
-			LogParser: "none",
 			Paste:     agent.PasteBracketed,
 			Submit:    "\r",
 			Interrupt: "\x1b",
+			BuiltIn:   true,
 		},
 	}
 
-	// Without --profile: generic tier-2 profile from command args.
 	p, err := resolveRunProfile(profs, "", []string{"mytool", "--model", "local"})
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +40,6 @@ func TestResolveRunProfile(t *testing.T) {
 		t.Fatalf("generic: %+v", p)
 	}
 
-	// With --profile only: uses profile's default command and args.
 	p, err = resolveRunProfile(profs, "alpha", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +48,6 @@ func TestResolveRunProfile(t *testing.T) {
 		t.Fatalf("profile only: %+v", p)
 	}
 
-	// With --profile AND -- <cmd>: keeps profile sequences, overrides command/args.
 	p, err = resolveRunProfile(profs, "alpha", []string{"custom-bin", "--extra"})
 	if err != nil {
 		t.Fatal(err)
@@ -59,12 +56,9 @@ func TestResolveRunProfile(t *testing.T) {
 		t.Fatalf("profile + override: %+v", p)
 	}
 
-	// Unknown profile gives a clear error.
 	if _, err := resolveRunProfile(profs, "missing", nil); err == nil || !strings.Contains(err.Error(), "unknown profile") {
 		t.Fatalf("unknown profile err = %v", err)
 	}
-
-	// Neither --profile nor command gives a clear error.
 	if _, err := resolveRunProfile(profs, "", nil); err == nil {
 		t.Fatal("expected error with no profile and no command")
 	}

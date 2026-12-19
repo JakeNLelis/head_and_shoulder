@@ -12,9 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
-	"github.com/JakeNLelis/head_and_shoulder/internal/watch/generic"
 )
 
 var tmuxSeq atomic.Uint64
@@ -24,11 +21,11 @@ type TmuxRunner func(ctx context.Context, args ...string) ([]byte, error)
 
 // TmuxPane describes a running tmux pane returned by tmux list-panes.
 type TmuxPane struct {
-	ID      string // e.g. "%3"
-	Target  string // e.g. "work:0.1"
-	Path    string // pane current working directory
-	Command string // foreground command name
-	Title   string // pane title
+	ID      string
+	Target  string
+	Path    string
+	Command string
+	Title   string
 }
 
 // TmuxOptions configures NewTmuxAgent.
@@ -39,8 +36,7 @@ type TmuxOptions struct {
 }
 
 // TmuxAgent controls an already-running coding agent in a tmux pane on
-// Linux/macOS using "tmux send-keys", upgrading a tier-3 watch-only agent to
-// controllable.
+// Linux/macOS using "tmux send-keys".
 type TmuxAgent struct {
 	key     string
 	target  string
@@ -48,7 +44,6 @@ type TmuxAgent struct {
 	dir     string
 	started time.Time
 	runner  TmuxRunner
-	tracker *generic.Tracker
 
 	mu     sync.Mutex
 	id     string
@@ -63,8 +58,7 @@ func defaultTmuxRunner(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, "tmux", args...).CombinedOutput()
 }
 
-// DiscoverTmuxPanes lists panes from the running tmux server. If tmux is not
-// installed or no server is running, it returns nil, nil.
+// DiscoverTmuxPanes lists panes from the running tmux server.
 func DiscoverTmuxPanes(ctx context.Context, runner TmuxRunner) ([]TmuxPane, error) {
 	if runner == nil {
 		if _, err := exec.LookPath("tmux"); err != nil {
@@ -90,12 +84,7 @@ func DiscoverTmuxPanes(ctx context.Context, runner TmuxRunner) ([]TmuxPane, erro
 		if len(parts) < 4 {
 			continue
 		}
-		p := TmuxPane{
-			ID:      parts[0],
-			Target:  parts[1],
-			Path:    parts[2],
-			Command: parts[3],
-		}
+		p := TmuxPane{ID: parts[0], Target: parts[1], Path: parts[2], Command: parts[3]}
 		if len(parts) == 5 {
 			p.Title = parts[4]
 		}
@@ -117,29 +106,19 @@ func NewTmuxAgent(target string, profile Profile, opts TmuxOptions) (*TmuxAgent,
 	if runner == nil {
 		runner = defaultTmuxRunner
 	}
-	now := time.Now()
-	if opts.Clock != nil {
-		now = opts.Clock()
-	}
 	key := fmt.Sprintf("tmux:%s:%d", target, tmuxSeq.Add(1))
 	return &TmuxAgent{
 		key:     key,
 		target:  target,
 		profile: profile,
 		dir:     opts.Dir,
-		// Zero StartedAt lets Manager.MatchWatched upgrade an already-running
-		// watched session started before head_and_shoulder attached.
-		started: time.Time{},
 		runner:  runner,
-		tracker: generic.NewTracker(key, profile.Name, opts.Dir, now),
 		done:    make(chan struct{}),
 	}, nil
 }
 
-// AttachTmux discovers tmux panes running in root (or any of extraRoots) whose
-// foreground command matches a configured agent profile, and returns TmuxAgent
-// controllers for them. When explicitPane is non-empty, it attaches directly
-// to that pane using explicitProfile (or a generic profile if empty).
+// AttachTmux attaches to an explicit tmux pane or discovers panes matching
+// configured agent profiles.
 func AttachTmux(ctx context.Context, root string, extraRoots []string, profiles map[string]Profile, explicitPane, explicitProfile string) ([]Controlled, error) {
 	return attachTmuxWithRunner(ctx, root, extraRoots, profiles, explicitPane, explicitProfile, nil)
 }
@@ -249,24 +228,22 @@ func (a *TmuxAgent) SetID(id string) {
 	a.mu.Unlock()
 }
 
-func (a *TmuxAgent) Key() string          { return a.key }
-func (a *TmuxAgent) Target() string       { return a.target }
-func (a *TmuxAgent) Name() string         { return a.profile.Name }
-func (a *TmuxAgent) Tier() int            { return a.profile.Tier() }
-func (a *TmuxAgent) Dir() string          { return a.dir }
-func (a *TmuxAgent) StartedAt() time.Time { return a.started }
-func (a *TmuxAgent) LogParser() string    { return a.profile.LogParser }
-func (a *TmuxAgent) Resize(int, int) error {
-	return nil
-}
+func (a *TmuxAgent) Key() string               { return a.key }
+func (a *TmuxAgent) Target() string            { return a.target }
+func (a *TmuxAgent) Name() string              { return a.profile.Name }
+func (a *TmuxAgent) Tier() int                 { return a.profile.Tier() }
+func (a *TmuxAgent) Dir() string               { return a.dir }
+func (a *TmuxAgent) StartedAt() time.Time      { return a.started }
+func (a *TmuxAgent) Resize(int, int) error     { return nil }
+func (a *TmuxAgent) OutputSnapshot() string    { return "" }
+func (a *TmuxAgent) LastOutputTime() time.Time { return time.Time{} }
+func (a *TmuxAgent) Done() <-chan struct{}     { return a.done }
 
 func (a *TmuxAgent) Running() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return !a.closed
 }
-
-func (a *TmuxAgent) Done() <-chan struct{} { return a.done }
 
 func (a *TmuxAgent) sendHex(raw []byte) error {
 	if len(raw) == 0 {
@@ -293,8 +270,6 @@ func (a *TmuxAgent) sendLiteral(text string) error {
 	return nil
 }
 
-// Send writes text into the tmux pane using the profile's paste mode and
-// trailing submit sequence.
 func (a *TmuxAgent) Send(text string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -319,7 +294,6 @@ func (a *TmuxAgent) Send(text string) error {
 	return a.sendHex(a.profile.SubmitBytes())
 }
 
-// Interrupt sends the profile's interrupt bytes into the tmux pane.
 func (a *TmuxAgent) Interrupt() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -329,7 +303,6 @@ func (a *TmuxAgent) Interrupt() error {
 	return a.sendHex([]byte(a.profile.Interrupt))
 }
 
-// Approve sends the profile's approve/deny key bytes into the tmux pane.
 func (a *TmuxAgent) Approve(yes bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -346,18 +319,6 @@ func (a *TmuxAgent) Approve(yes bool) error {
 	return a.sendHex([]byte(seq))
 }
 
-func (a *TmuxAgent) OutputSnapshot() string    { return "" }
-func (a *TmuxAgent) LastOutputTime() time.Time { return a.tracker.LastOutputTime() }
-func (a *TmuxAgent) RecordFileChange(path string, at time.Time, estimate bool) {
-	a.tracker.RecordFileChange(path, at, estimate)
-}
-
-func (a *TmuxAgent) WatchSnapshot(now time.Time) watch.Agent {
-	return a.tracker.Agent(now)
-}
-
-// Close detaches head_and_shoulder from the tmux pane without killing the
-// user's external pane.
 func (a *TmuxAgent) Close() error {
 	a.mu.Lock()
 	if a.closed {

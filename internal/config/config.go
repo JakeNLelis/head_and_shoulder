@@ -40,9 +40,31 @@ type AgentProfile struct {
 	ApproveYes      *string
 	ApproveNo       *string
 	ResumeCommand   *string
+	InstallLinux    *string
+	InstallDarwin   *string
+	InstallWindows  *string
 	Verified        *bool
 	VerifiedVersion *string
 	VerifiedOS      *string
+}
+
+// BrowserProfile holds a custom browser definition from [share.browsers.<name>].
+type BrowserProfile struct {
+	Name     string
+	Line     int
+	Command  *string
+	Args     *[]string
+	Protocol *string // "cdp" | "bidi"
+}
+
+// ShareConfig holds optional settings from [share] and [share.browsers.<name>].
+type ShareConfig struct {
+	Target   *string
+	Via      *string
+	ReadOnly *bool
+	Port     *int
+	CDPURL   *string
+	Browsers map[string]BrowserProfile
 }
 
 // GateConfig holds optional settings from the [gate] table in config.toml.
@@ -70,6 +92,7 @@ type Config struct {
 	Agents map[string]AgentProfile
 	Gate   GateConfig
 	Voice  VoiceConfig
+	Share  ShareConfig
 
 	Since    *time.Duration
 	All      *bool
@@ -134,6 +157,7 @@ func Parse(b []byte) (Config, error) {
 	var c Config
 	table := ""
 	agentName := ""
+	browserName := ""
 	seen := map[string]int{}
 	for i, line := range strings.Split(string(b), "\n") {
 		n := i + 1
@@ -148,8 +172,21 @@ func Parse(b []byte) (Config, error) {
 			}
 			table = strings.TrimSpace(s[1:end])
 			agentName = ""
+			browserName = ""
 			switch {
-			case table == "keys", table == "gate", table == "voice":
+			case table == "keys", table == "gate", table == "voice", table == "share":
+			case strings.HasPrefix(table, "share.browsers."):
+				bn := strings.TrimSpace(strings.TrimPrefix(table, "share.browsers."))
+				if !bareKey.MatchString(bn) {
+					return c, fmt.Errorf("line %d: invalid browser profile name %q in [%s]", n, bn, table)
+				}
+				browserName = bn
+				if c.Share.Browsers == nil {
+					c.Share.Browsers = map[string]BrowserProfile{}
+				}
+				if _, exists := c.Share.Browsers[browserName]; !exists {
+					c.Share.Browsers[browserName] = BrowserProfile{Name: browserName, Line: n}
+				}
 			case strings.HasPrefix(table, "agents."):
 				an := strings.TrimSpace(strings.TrimPrefix(table, "agents."))
 				if !bareKey.MatchString(an) {
@@ -163,7 +200,7 @@ func Parse(b []byte) (Config, error) {
 					c.Agents[agentName] = AgentProfile{Name: agentName, Line: n}
 				}
 			default:
-				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], [voice], and [agents.<name>]", n, table)
+				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], [voice], [share], [share.browsers.<name>], and [agents.<name>]", n, table)
 			}
 			continue
 		}
@@ -195,6 +232,20 @@ func Parse(b []byte) (Config, error) {
 			if err := c.Voice.set(name, rest); err != nil {
 				return c, fmt.Errorf("line %d: %s", n, err)
 			}
+			continue
+		}
+		if table == "share" {
+			if err := c.Share.set(name, rest); err != nil {
+				return c, fmt.Errorf("line %d: %s", n, err)
+			}
+			continue
+		}
+		if browserName != "" {
+			bp := c.Share.Browsers[browserName]
+			if err := bp.set(name, rest); err != nil {
+				return c, fmt.Errorf("line %d: %s", n, err)
+			}
+			c.Share.Browsers[browserName] = bp
 			continue
 		}
 		if agentName != "" {
@@ -259,6 +310,7 @@ func (c *Config) set(name, raw string) error {
 var agentSettings = []string{
 	"command", "args", "log_parser", "paste", "submit", "interrupt",
 	"approve_yes", "approve_no", "resume_command",
+	"install_linux", "install_darwin", "install_windows",
 	"verified", "verified_version", "verified_os",
 }
 
@@ -308,6 +360,12 @@ func (p *AgentProfile) set(name, raw string) error {
 		return setStr(&p.ApproveNo)
 	case "resume_command":
 		return setStr(&p.ResumeCommand)
+	case "install_linux":
+		return setStr(&p.InstallLinux)
+	case "install_darwin":
+		return setStr(&p.InstallDarwin)
+	case "install_windows":
+		return setStr(&p.InstallWindows)
 	case "verified":
 		v, rest, ok := boolean(raw)
 		if !ok || !isComment(rest) {
@@ -398,6 +456,95 @@ func (v *VoiceConfig) set(name, raw string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown voice setting %q. The settings are %s", name, strings.Join(voiceSettings, ", "))
+}
+
+var shareSettings = []string{"target", "via", "read_only", "port", "cdp_url"}
+
+func (sh *ShareConfig) set(name, raw string) error {
+	setStr := func(dst **string) error {
+		if raw == "" {
+			return fmt.Errorf("%s: the value is missing", name)
+		}
+		val, rest, err := str(raw)
+		if err != nil {
+			return fmt.Errorf("%s: %v", name, err)
+		}
+		if !isComment(rest) {
+			return fmt.Errorf("%s: there is text after the value", name)
+		}
+		*dst = &val
+		return nil
+	}
+	switch name {
+	case "target":
+		return setStr(&sh.Target)
+	case "via":
+		return setStr(&sh.Via)
+	case "cdp_url":
+		return setStr(&sh.CDPURL)
+	case "read_only":
+		b, rest, ok := boolean(raw)
+		if !ok || !isComment(rest) {
+			return fmt.Errorf("read_only: write true or false")
+		}
+		sh.ReadOnly = &b
+		return nil
+	case "port":
+		parts := strings.Fields(raw)
+		if len(parts) == 0 {
+			return fmt.Errorf("port: the value is missing")
+		}
+		n, err := strconv.Atoi(parts[0])
+		if err != nil || n < 0 || n > 65535 {
+			return fmt.Errorf("port: write an integer between 0 and 65535")
+		}
+		rest := strings.TrimSpace(raw[len(parts[0]):])
+		if !isComment(rest) {
+			return fmt.Errorf("port: there is text after the value")
+		}
+		sh.Port = &n
+		return nil
+	}
+	return fmt.Errorf("unknown share setting %q. The settings are %s", name, strings.Join(shareSettings, ", "))
+}
+
+var browserSettings = []string{"command", "args", "protocol"}
+
+func (bp *BrowserProfile) set(name, raw string) error {
+	setStr := func(dst **string) error {
+		if raw == "" {
+			return fmt.Errorf("%s: the value is missing", name)
+		}
+		val, rest, err := str(raw)
+		if err != nil {
+			return fmt.Errorf("%s: %v", name, err)
+		}
+		if !isComment(rest) {
+			return fmt.Errorf("%s: there is text after the value", name)
+		}
+		*dst = &val
+		return nil
+	}
+	switch name {
+	case "command":
+		return setStr(&bp.Command)
+	case "protocol":
+		return setStr(&bp.Protocol)
+	case "args":
+		if raw == "" {
+			return fmt.Errorf("args: the value is missing")
+		}
+		if raw[0] != '[' {
+			return fmt.Errorf(`args: write an array of strings, for example ["--flag"]`)
+		}
+		vals, err := values(raw)
+		if err != nil {
+			return fmt.Errorf("args: %v", err)
+		}
+		bp.Args = &vals
+		return nil
+	}
+	return fmt.Errorf("unknown browser setting %q. The settings are %s", name, strings.Join(browserSettings, ", "))
 }
 
 // boolean reads true or false at the start of s and returns the rest of s.
