@@ -53,7 +53,11 @@ func (m *Model) View() tea.View {
 	lw, _ := sidebarWidths(m.w)
 	m.drawTabs(c, fp.file, split || lw == 0)
 	m.drawStatus(c, m.h-2, fp)
-	m.drawMsg(c, m.h-1)
+	if m.inputMode {
+		m.drawInputBar(c, m.h-1)
+	} else {
+		m.drawMsg(c, m.h-1)
+	}
 	if m.help {
 		m.drawHelp(c)
 	}
@@ -1246,6 +1250,8 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 	modeC := defColor
 	mode := "NORMAL"
 	switch {
+	case m.inputMode:
+		mode, modeC = "INPUT", t.Key()
 	case fol:
 		mode = "FOLLOW"
 		if fi >= 0 {
@@ -1340,7 +1346,20 @@ func (m *Model) drawMsg(c *Canvas, y int) {
 		msg = *m.flash
 	}
 	right := ""
-	if k := m.keys.first(actHelp); k != "" {
+	if m.ctrl != nil {
+		var hints []string
+		if k := m.keys.first(actInput); k != "" {
+			hints = append(hints, k+" instruct")
+		}
+		if k := m.keys.first(actInterrupt); k != "" {
+			hints = append(hints, k+" interrupt")
+		}
+		if k := m.keys.first(actHelp); k != "" {
+			hints = append(hints, k+" keys")
+		}
+		right = strings.Join(hints, " · ")
+		m.addZone(0, y, m.w, 1, func() tea.Cmd { return m.openInput() })
+	} else if k := m.keys.first(actHelp); k != "" {
 		right = k + " keys"
 	}
 	rx := m.w - 1 - width(right)

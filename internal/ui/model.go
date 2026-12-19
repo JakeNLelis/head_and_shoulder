@@ -13,19 +13,21 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	xansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
 	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
 // Options are the start settings of the UI.
 type Options struct {
-	Splits   bool // start with one split per agent
-	Signs    bool // show changes as signs instead of inline deleted lines
-	All      bool // start with the agents of all projects
-	HideDone bool // start with the agents that are done hidden
-	Since    time.Duration
-	Keys     *Keymap // nil for the default keys
-	Editor   string  // the command that opens a file, such as "nvim"
+	Splits     bool // start with one split per agent
+	Signs      bool // show changes as signs instead of inline deleted lines
+	All        bool // start with the agents of all projects
+	HideDone   bool // start with the agents that are done hidden
+	Since      time.Duration
+	Keys       *Keymap        // nil for the default keys
+	Editor     string         // the command that opens a file, such as "nvim"
+	Controller *agent.Manager // nil for watch-only mode
 }
 
 // Model is the Bubble Tea model of the TUI.
@@ -33,12 +35,18 @@ type Model struct {
 	opt     Options
 	repo    *repo.Repo
 	watcher *watch.Watcher
+	ctrl    *agent.Manager
+	matched map[string]agent.Controlled
 	theme   Theme
 	keys    *Keymap
 	side    [][2]string // the key list of the sidebar
 	helpTab [][2]string // the rows of the help screen
 	w, h    int
 	now     time.Time
+
+	inputMode bool
+	inputBuf  []rune
+	inputCur  int
 
 	full   watch.Snapshot // the last snapshot of the watcher
 	snap   watch.Snapshot // the agents in view
@@ -169,7 +177,7 @@ func New(r *repo.Repo, w *watch.Watcher, opt Options) *Model {
 		keys, _ = NewKeymap(nil)
 	}
 	return &Model{
-		opt: opt, repo: r, watcher: w, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
+		opt: opt, repo: r, watcher: w, ctrl: opt.Controller, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
 		follow: true, auto: true, all: opt.All, hideDone: opt.HideDone, splits: opt.Splits, inline: !opt.Signs,
 		ftop: map[string]ftop{}, sweeps: map[string]*sweep{}, lastRead: map[string]string{},
 		edits: map[string][2]int{}, rows: map[string]*rowCache{}, hl: map[string]*highlighted{},
@@ -220,6 +228,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+		if m.ctrl != nil {
+			m.ctrl.ResizeAll(msg.Width, msg.Height)
+		}
 	case tea.ModeReportMsg:
 		// Bubble Tea measures text by grapheme clusters when the terminal
 		// has mode 2027. The canvas must measure text the same way.
@@ -234,6 +245,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.hl[msg.path] = &highlighted{version: msg.version, lang: msg.lang, lines: msg.lines}
 		}
 	case tea.KeyPressMsg:
+		if m.inputMode {
+			return m, m.handleInputKey(msg)
+		}
 		return m, m.key(msg.String())
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
@@ -304,8 +318,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // apply takes a new snapshot from the watcher.
 func (m *Model) apply(s watch.Snapshot) tea.Cmd {
+	s = m.syncControlled(s)
 	m.full = s
 	m.number(s)
+	m.syncTags()
 	s = m.inView(s)
 	first := !m.loaded
 	m.loaded = true
@@ -1340,6 +1356,10 @@ func (m *Model) do(a action) tea.Cmd {
 		}
 		m.follow = true
 		return m.flashNote("reading all sessions again", m.theme.Dim())
+	case actInput:
+		return m.openInput()
+	case actInterrupt:
+		return m.interruptFocused()
 	case actHelp:
 		m.help = true
 	case actQuit:

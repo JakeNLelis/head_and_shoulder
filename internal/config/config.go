@@ -25,12 +25,33 @@ type Binding struct {
 	Line   int
 }
 
+// AgentProfile holds the raw settings from one [agents.<name>] table in
+// config.toml. Nil pointers mark fields that were not set in the file so they
+// can be merged over built-in defaults.
+type AgentProfile struct {
+	Name            string
+	Line            int
+	Command         *string
+	Args            *[]string
+	LogParser       *string
+	Paste           *string
+	Submit          *string
+	Interrupt       *string
+	ApproveYes      *string
+	ApproveNo       *string
+	ResumeCommand   *string
+	Verified        *bool
+	VerifiedVersion *string
+	VerifiedOS      *string
+}
+
 // Config is the content of the config file. The settings before the first
 // table are the defaults of the flags. A nil pointer is a setting that the
 // file does not set.
 type Config struct {
-	Path string
-	Keys []Binding
+	Path   string
+	Keys   []Binding
+	Agents map[string]AgentProfile
 
 	Since    *time.Duration
 	All      *bool
@@ -91,6 +112,7 @@ func Parse(b []byte) (Config, error) {
 	b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
 	var c Config
 	table := ""
+	agentName := ""
 	seen := map[string]int{}
 	for i, line := range strings.Split(string(b), "\n") {
 		n := i + 1
@@ -104,8 +126,23 @@ func Parse(b []byte) (Config, error) {
 				return c, fmt.Errorf("line %d: write a table header as [name]", n)
 			}
 			table = strings.TrimSpace(s[1:end])
-			if table != "keys" {
-				return c, fmt.Errorf("line %d: unknown table [%s]. The only table is [keys]", n, table)
+			agentName = ""
+			switch {
+			case table == "keys":
+			case strings.HasPrefix(table, "agents."):
+				an := strings.TrimSpace(strings.TrimPrefix(table, "agents."))
+				if !bareKey.MatchString(an) {
+					return c, fmt.Errorf("line %d: invalid agent profile name %q in [%s]", n, an, table)
+				}
+				agentName = an
+				if c.Agents == nil {
+					c.Agents = map[string]AgentProfile{}
+				}
+				if _, exists := c.Agents[agentName]; !exists {
+					c.Agents[agentName] = AgentProfile{Name: agentName, Line: n}
+				}
+			default:
+				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys] and [agents.<name>]", n, table)
 			}
 			continue
 		}
@@ -125,6 +162,14 @@ func Parse(b []byte) (Config, error) {
 				return c, fmt.Errorf("line %d: %s: %v", n, name, err)
 			}
 			c.Keys = append(c.Keys, Binding{Action: name, Keys: vals, Line: n})
+			continue
+		}
+		if agentName != "" {
+			ap := c.Agents[agentName]
+			if err := ap.set(name, rest); err != nil {
+				return c, fmt.Errorf("line %d: %s", n, err)
+			}
+			c.Agents[agentName] = ap
 			continue
 		}
 		if err := c.set(name, rest); err != nil {
@@ -175,7 +220,74 @@ func (c *Config) set(name, raw string) error {
 		c.Since = &d
 		return nil
 	}
-	return fmt.Errorf("unknown setting %q. The settings are %s, and the [keys] table", name, strings.Join(settings, ", "))
+	return fmt.Errorf("unknown setting %q. The settings are %s, and the [keys] and [agents.<name>] tables", name, strings.Join(settings, ", "))
+}
+
+var agentSettings = []string{
+	"command", "args", "log_parser", "paste", "submit", "interrupt",
+	"approve_yes", "approve_no", "resume_command",
+	"verified", "verified_version", "verified_os",
+}
+
+// set stores one setting in an [agents.<name>] table.
+func (p *AgentProfile) set(name, raw string) error {
+	setStr := func(dst **string) error {
+		if raw == "" {
+			return fmt.Errorf("%s: the value is missing", name)
+		}
+		v, rest, err := str(raw)
+		if err != nil {
+			return fmt.Errorf("%s: %v", name, err)
+		}
+		if !isComment(rest) {
+			return fmt.Errorf("%s: there is text after the value", name)
+		}
+		*dst = &v
+		return nil
+	}
+	switch name {
+	case "command":
+		return setStr(&p.Command)
+	case "args":
+		if raw == "" {
+			return fmt.Errorf("args: the value is missing")
+		}
+		if raw[0] != '[' {
+			return fmt.Errorf(`args: write an array of strings, for example ["--flag"]`)
+		}
+		vals, err := values(raw)
+		if err != nil {
+			return fmt.Errorf("args: %v", err)
+		}
+		p.Args = &vals
+		return nil
+	case "log_parser":
+		return setStr(&p.LogParser)
+	case "paste":
+		return setStr(&p.Paste)
+	case "submit":
+		return setStr(&p.Submit)
+	case "interrupt":
+		return setStr(&p.Interrupt)
+	case "approve_yes":
+		return setStr(&p.ApproveYes)
+	case "approve_no":
+		return setStr(&p.ApproveNo)
+	case "resume_command":
+		return setStr(&p.ResumeCommand)
+	case "verified":
+		v, rest, ok := boolean(raw)
+		if !ok || !isComment(rest) {
+			return fmt.Errorf("verified: write true or false")
+		}
+		p.Verified = &v
+		return nil
+	case "verified_version":
+		return setStr(&p.VerifiedVersion)
+	case "verified_os":
+		return setStr(&p.VerifiedOS)
+	}
+	return fmt.Errorf("unknown agent profile setting %q. The settings are %s", name, strings.Join(agentSettings, ", "))
 }
 
 // boolean reads true or false at the start of s and returns the rest of s.

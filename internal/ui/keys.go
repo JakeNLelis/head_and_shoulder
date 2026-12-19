@@ -40,6 +40,8 @@ const (
 	actSplits
 	actInlineDiff
 	actReload
+	actInput
+	actInterrupt
 	actHelp
 	actQuit
 )
@@ -76,6 +78,8 @@ var actions = []struct {
 	{actSplits, "splits", []string{"s"}},
 	{actInlineDiff, "inline_diff", []string{"d"}},
 	{actReload, "reload", []string{"R"}},
+	{actInput, "input", []string{"i"}},
+	{actInterrupt, "interrupt", []string{"I"}},
 	{actHelp, "help", []string{"?"}},
 	{actQuit, "quit", []string{"q"}},
 }
@@ -306,6 +310,8 @@ var helpRows = []struct {
 	{[]action{actSplits}, "follow layout ↔ one split per agent"},
 	{[]action{actInlineDiff}, "inline diff ↔ signs"},
 	{[]action{actReload}, "read all sessions again"},
+	{[]action{actInput}, "type an instruction to the focused agent"},
+	{[]action{actInterrupt}, "interrupt the focused agent"},
 	{[]action{actQuit}, "quit"},
 }
 

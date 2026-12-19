@@ -25,9 +25,15 @@ import (
 var version = "dev"
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "status" {
-		status(os.Args[2:])
-		return
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "status":
+			status(os.Args[2:])
+			return
+		case "run":
+			runCmd(os.Args[2:])
+			return
+		}
 	}
 	since := flag.Duration("since", time.Hour, "show sessions with activity in this period")
 	splits := flag.Bool("splits", false, "start with one split per agent")
@@ -37,6 +43,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder [flags] [dir]")
+		fmt.Fprintln(os.Stderr, "       head_and_shoulder run [--profile NAME] [flags] -- <command...>")
 		fmt.Fprintln(os.Stderr, "       head_and_shoulder status [flags] [dir]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Watch and instruct coding agents working in dir, or in the current directory.")

@@ -129,3 +129,71 @@ func TestSplitCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAgentProfiles(t *testing.T) {
+	c, err := Parse([]byte(`
+[agents.alpha]
+command = "alpha-cli"
+args = ["--interactive", "--fast"]
+log_parser = "none"
+paste = "bracketed"
+submit = "\r"
+interrupt = "\u001b"
+approve_yes = "y"
+approve_no = "n"
+resume_command = "alpha-cli resume {text}"
+verified = true
+verified_version = "1.2.3"
+verified_os = "linux"
+
+[agents.beta]
+command = "beta-cli"
+paste = "raw"
+interrupt = "\u0003"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Agents) != 2 {
+		t.Fatalf("got %d agents, want 2", len(c.Agents))
+	}
+	a := c.Agents["alpha"]
+	if a.Command == nil || *a.Command != "alpha-cli" {
+		t.Fatalf("alpha command: %v", a.Command)
+	}
+	if a.Args == nil || !reflect.DeepEqual(*a.Args, []string{"--interactive", "--fast"}) {
+		t.Fatalf("alpha args: %v", a.Args)
+	}
+	if a.Submit == nil || *a.Submit != "\r" {
+		t.Fatalf("alpha submit: %q", *a.Submit)
+	}
+	if a.Interrupt == nil || *a.Interrupt != "\x1b" {
+		t.Fatalf("alpha interrupt: %q", *a.Interrupt)
+	}
+	if a.Verified == nil || !*a.Verified || a.VerifiedVersion == nil || *a.VerifiedVersion != "1.2.3" {
+		t.Fatalf("alpha verified: %+v", a)
+	}
+	b := c.Agents["beta"]
+	if b.Command == nil || *b.Command != "beta-cli" || b.Interrupt == nil || *b.Interrupt != "\x03" {
+		t.Fatalf("beta: %+v", b)
+	}
+	if b.ApproveYes != nil || b.LogParser != nil {
+		t.Fatalf("unset beta fields should be nil: %+v", b)
+	}
+}
+
+func TestParseAgentProfileErrors(t *testing.T) {
+	cases := map[string]string{
+		"[agents.bad name]\ncommand = \"x\"": "line 1: invalid agent profile name",
+		"[agents.a]\nunknown = \"x\"":        "line 2: unknown agent profile setting",
+		"[agents.a]\nargs = \"--flag\"":      "line 2: args: write an array of strings",
+		"[agents.a]\nverified = \"yes\"":     "line 2: verified: write true or false",
+		"[agents.a]\ncommand = \"x\"\ncommand = \"y\"": "line 3: command is already set on line 2",
+	}
+	for in, want := range cases {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%q: got %v, want prefix %q", in, err, want)
+		}
+	}
+}
