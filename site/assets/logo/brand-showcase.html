@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Head &amp; Shoulder — Brand Identity</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #FAFAFA;
+  color: #18181B;
+  line-height: 1.6;
+}
+.wrap {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+}
+section {
+  margin-bottom: 48px;
+}
+h1 {
+  font-size: 28px;
+  font-weight: 700;
+  margin: 16px 0 8px;
+}
+h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0 0 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #E4E4E7;
+  color: #18181B;
+}
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  color: #18181B;
+}
+p {
+  margin: 0 0 12px;
+  color: #52525B;
+}
+.hero {
+  background: #FAFAFA;
+  border: 1px solid #E4E4E7;
+  border-radius: 12px;
+  padding: 48px 24px;
+  text-align: center;
+}
+.hero img {
+  display: block;
+  margin: 0 auto;
+}
+.hero p {
+  max-width: 60ch;
+  margin: 0 auto;
+}
+.two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.card {
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  padding: 20px;
+}
+.annotated {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.legend {
+  width: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #27272A;
+}
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+.variants {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.v-card {
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.v-card.full {
+  grid-column: 1 / -1;
+}
+.v-head {
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E4E4E7;
+  font-size: 13px;
+  font-weight: 600;
+  color: #18181B;
+}
+.v-stage {
+  padding: 28px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 132px;
+}
+.v-stage.light { background: #FAFAFA; color: #52525B; }
+.v-stage.dark { background: #0A0A0A; color: #A1A1AA; }
+.v-stage img { max-width: 100%; height: auto; }
+.v-foot {
+  padding: 10px 14px;
+  background: #FFFFFF;
+  border-top: 1px solid #E4E4E7;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #52525B;
+}
+.v-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.v-links a {
+  color: #0D9488;
+  text-decoration: none;
+  font-weight: 600;
+}
+.v-links a:hover { text-decoration: underline; }
+.palette {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.chip {
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.swatch {
+  height: 76px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-end;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chip-info {
+  padding: 12px;
+  font-size: 13px;
+}
+.chip-info strong { display: block; color: #18181B; margin-bottom: 2px; }
+.chip-info span { color: #52525B; }
+pre {
+  margin: 0;
+  padding: 16px;
+  background: #18181B;
+  color: #FAFAFA;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+footer {
+  border-top: 1px solid #E4E4E7;
+  padding-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #71717A;
+}
+@media (max-width: 760px) {
+  .two-col, .variants, .palette { grid-template-columns: 1fr; }
+  .v-card.full { grid-column: auto; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <img src="logo-mark.svg" width="96" height="96" alt="Head &amp; Shoulder canonical logo mark">
+    <h1>Head &amp; Shoulder</h1>
+    <p>A chamfered shoulder console arch topped by an elevated upward command chevron — combining over-the-shoulder agent watching with live text and voice instructions.</p>
+  </section>
+
+  <section>
+    <h2>Design concept</h2>
+    <div class="two-col">
+      <div class="card annotated">
+        <img src="logo-mark.svg" width="160" height="160" alt="Annotated mark geometry">
+        <ul class="legend">
+          <li><span class="dot" style="background:#0D9488"></span><span><strong>Layer 2 — Elevated Prompt Chevron (#0D9488):</strong> active control, voice/text instructions directed forward.</span></li>
+          <li><span class="dot" style="background:#E4E4E7;border:1px solid #A1A1AA"></span><span><strong>Negative-Space Channel (6 units):</strong> keeps both layers crisp in monochrome and at 16×16 px.</span></li>
+          <li><span class="dot" style="background:#18181B"></span><span><strong>Layer 1 — Shoulder Console Arch (#18181B):</strong> live over-the-shoulder monitoring of coding agents and diffs.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Symbol rationale</h3>
+        <p>The mark unites two geometric shapes on a 64×64 grid with a consistent 2-unit corner radius and 6-unit separation: a grounded shoulder arch representing continuous observation, and an emerald-teal chevron above it representing real-time instructions and safety-gated control.</p>
+        <h3>Color rationale</h3>
+        <p>Deep zinc ink (<code>#18181B</code>) achieves 16.9:1 contrast on the light documentation ground (<code>#FAFAFA</code>), while emerald-teal (<code>#0D9488</code>) achieves 3.3:1 on light and 5.3:1 on the dark favicon tile.</p>
+        <h3>Typography</h3>
+        <p>The wordmark <strong>Head &amp; Shoulder</strong> is constructed as closed geometric sans-serif <code>&lt;path&gt;</code> outlines (no <code>&lt;text&gt;</code> elements), reused byte-for-byte across all lockups so every SVG and PNG renders identically without external fonts.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Logo variants</h2>
+    <div class="variants">
+      <div class="v-card full">
+        <div class="v-head">Full lockup (brand background)</div>
+        <div class="v-stage light"><img src="logo-full.svg" width="306" height="72" alt="Full logo lockup"></div>
+        <div class="v-foot">
+          <div class="v-links"><a href="png/logo-full.png" download>PNG 1224×288</a></div>
+          <span>logo-full.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card full">
+        <div class="v-head">Monochrome white (dark backgrounds)</div>
+        <div class="v-stage dark"><img src="logo-white.svg" width="306" height="72" alt="White monochrome logo"></div>
+        <div class="v-foot">
+          <div class="v-links"><a href="png/logo-white.png" download>PNG 1224×288</a></div>
+          <span>logo-white.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card">
+        <div class="v-head">Canonical mark</div>
+        <div class="v-stage light"><img src="logo-mark.svg" width="96" height="96" alt="Canonical mark"></div>
+        <div class="v-foot">
+          <div class="v-links"><a href="png/logo-mark-512.png" download>PNG 512</a></div>
+          <span>logo-mark.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card">
+        <div class="v-head">App icon</div>
+        <div class="v-stage light"><img src="logo-icon.svg" width="96" height="96" alt="App icon"></div>
+        <div class="v-foot">
+          <div class="v-links">
+            <a href="png/logo-icon-512.png" download>PNG 512</a>
+            <a href="png/logo-icon-1024.png" download>PNG 1024</a>
+          </div>
+          <span>logo-icon.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card">
+        <div class="v-head">Wordmark</div>
+        <div class="v-stage light"><img src="logo-wordmark.svg" width="180" height="40" alt="Wordmark only"></div>
+        <div class="v-foot">
+          <div class="v-links"><a href="png/logo-wordmark.png" download>PNG 720×160</a></div>
+          <span>logo-wordmark.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card">
+        <div class="v-head">Favicon</div>
+        <div class="v-stage dark">
+          <img src="favicon.svg" width="64" height="64" alt="Favicon">
+          <span style="font-size:12px">16×16px</span>
+        </div>
+        <div class="v-foot">
+          <div class="v-links">
+            <a href="png/favicon-16.png" download>PNG 16</a>
+            <a href="png/favicon-32.png" download>PNG 32</a>
+            <a href="png/favicon-48.png" download>PNG 48</a>
+          </div>
+          <span>favicon.svg</span>
+        </div>
+      </div>
+
+      <div class="v-card full">
+        <div class="v-head">Monochrome black (light backgrounds)</div>
+        <div class="v-stage light"><img src="logo-black.svg" width="306" height="72" alt="Black monochrome logo"></div>
+        <div class="v-foot">
+          <div class="v-links"><a href="png/logo-black.png" download>PNG 1224×288</a></div>
+          <span>logo-black.svg</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Color palette</h2>
+    <div class="palette">
+      <div class="chip">
+        <div class="swatch" style="background:#18181B;color:#FAFAFA">#18181B</div>
+        <div class="chip-info"><strong>Primary Ink</strong><span>Shoulder arch, wordmark, favicon tile</span></div>
+      </div>
+      <div class="chip">
+        <div class="swatch" style="background:#0D9488;color:#FFFFFF">#0D9488</div>
+        <div class="chip-info"><strong>Emerald Teal Accent</strong><span>Prompt chevron, active highlights</span></div>
+      </div>
+      <div class="chip">
+        <div class="swatch" style="background:#FAFAFA;color:#18181B;border-bottom:1px solid #E4E4E7">#FAFAFA</div>
+        <div class="chip-info"><strong>Brand Background</strong><span>Light documentation ground, icon tile</span></div>
+      </div>
+      <div class="chip">
+        <div class="swatch" style="background:#0A0A0A;color:#FAFAFA">#0A0A0A</div>
+        <div class="chip-info"><strong>Dark Background</strong><span>Dark mode ground, monochrome white stage</span></div>
+      </div>
+      <div class="chip">
+        <div class="swatch" style="background:#E4E4E7;color:#18181B">#E4E4E7</div>
+        <div class="chip-info"><strong>Border</strong><span>Hairline rules and flat card frames</span></div>
+      </div>
+      <div class="chip">
+        <div class="swatch" style="background:#52525B;color:#FAFAFA">#52525B</div>
+        <div class="chip-info"><strong>Muted Text</strong><span>Secondary labels and captions</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Typography</h2>
+    <div class="card">
+      <div style="margin-bottom:14px"><img src="logo-wordmark.svg" width="270" height="60" alt="Head &amp; Shoulder wordmark specimen"></div>
+      <p><strong>Wordmark construction:</strong> Custom geometric sans-serif outlined <code>&lt;path&gt;</code> letterforms (cap height 24, stem width 3.6, title case <code>Head &amp; Shoulder</code>, MIT-licensed project geometry — zero external font dependencies).</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Developer reference</h2>
+    <div class="two-col">
+      <div class="card">
+        <h3>Tailwind config</h3>
+        <pre><code>colors: {
+  brand: {
+    primary: '#18181B',
+    surface: '#FFFFFF',
+    border:  '#E4E4E7',
+    muted:   '#52525B',
+    accent:  '#0D9488',
+  }
+}</code></pre>
+      </div>
+      <div class="card">
+        <h3>Asset tree</h3>
+        <pre><code>assets/logo/
+├── logo-mark.svg        (64×64 canonical)
+├── logo-full.svg        (306×72 lockup)
+├── logo-wordmark.svg    (180×40 wordmark)
+├── logo-icon.svg        (512×512 app icon)
+├── favicon.svg          (16×16 own tile)
+├── logo-white.svg       (306×72 white)
+├── logo-black.svg       (306×72 black)
+├── png/                 (10 raster exports)
+└── brand-showcase.html  (this page)</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Head &amp; Shoulder — Brand Identity</span>
+    <span>head_and_shoulder (MIT License)</span>
+  </footer>
+</div>
+</body>
+</html>

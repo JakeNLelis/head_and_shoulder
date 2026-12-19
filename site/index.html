@@ -1,0 +1,2166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Head &amp; Shoulder · Documentation</title>
+<meta name="description" content="Watch any coding agent work and talk to it in real time. A cross-platform Go TUI for Claude Code, Codex, Gemini CLI, opencode, and any other CLI agent — with text and local Whisper voice control, safety gate, and double-Esc emergency stop.">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Head &amp; Shoulder · Cross-Platform Coding Agent TUI">
+<meta property="og:description" content="Watch any coding agent work and talk to it in real time by text or local Whisper voice. Pure Go, cross-platform (Linux, macOS, Windows), agent-agnostic.">
+<link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/logo/png/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --bg-muted: #f4f4f5;
+  --surface: #ffffff;
+  --border: #e4e4e7;
+  --border-soft: #f0f0f2;
+  --text: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent: #10b981;
+  --accent-deep: #059669;
+  --accent-teal: #2a9d90;
+  --callout-bg: #f0fdf9;
+  --callout-border: #a7f3d0;
+  --callout-text: #065f46;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-text: #92400e;
+  --danger-bg: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-text: #991b1b;
+  --btn-bg: #18181b;
+  --btn-fg: #ffffff;
+  --btn-hover: #27272a;
+  --code-bg: #18181b;
+  --code-fg: #e4e4e7;
+  --code-border: #27272a;
+  --inline-code-bg: #f4f4f5;
+  --inline-code-fg: #18181b;
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04), 0 4px 14px rgba(9, 9, 11, 0.04);
+  --shadow-md: 0 4px 20px rgba(9, 9, 11, 0.07), 0 1px 3px rgba(9, 9, 11, 0.05);
+  --header-bg: rgba(255, 255, 255, 0.82);
+  --hero-wash-1: rgba(42, 157, 144, 0.17);
+  --hero-wash-2: rgba(16, 185, 129, 0.09);
+  --hero-grid: rgba(16, 185, 129, 0.14);
+  --sidebar-w: 264px;
+  --header-h: 58px;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #09090b;
+  --bg-subtle: #111114;
+  --bg-muted: #18181b;
+  --surface: #121215;
+  --border: #27272a;
+  --border-soft: #1f1f23;
+  --text: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent: #34d399;
+  --accent-deep: #10b981;
+  --accent-teal: #2dd4bf;
+  --callout-bg: rgba(16, 185, 129, 0.08);
+  --callout-border: rgba(16, 185, 129, 0.28);
+  --callout-text: #a7f3d0;
+  --warn-bg: rgba(245, 158, 11, 0.09);
+  --warn-border: rgba(245, 158, 11, 0.28);
+  --warn-text: #fde68a;
+  --danger-bg: rgba(239, 68, 68, 0.09);
+  --danger-border: rgba(239, 68, 68, 0.28);
+  --danger-text: #fecaca;
+  --btn-bg: #f4f4f5;
+  --btn-fg: #09090b;
+  --btn-hover: #e4e4e7;
+  --code-bg: #111114;
+  --code-fg: #e4e4e7;
+  --code-border: #27272a;
+  --inline-code-bg: #1f1f23;
+  --inline-code-fg: #e4e4e7;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 8px 30px rgba(0, 0, 0, 0.4);
+  --header-bg: rgba(9, 9, 11, 0.82);
+  --hero-wash-1: rgba(42, 157, 144, 0.2);
+  --hero-wash-2: rgba(16, 185, 129, 0.08);
+  --hero-grid: rgba(52, 211, 153, 0.12);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 28px);
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent-deep); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Layout shell */
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Left Sidebar */
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--sidebar-w);
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  transition: transform 0.2s ease;
+}
+.brand-bar {
+  height: var(--header-h);
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.brand-link:hover { text-decoration: none; }
+.brand-logo-img {
+  display: block;
+  height: 28px;
+  width: auto;
+}
+.brand-logo-dark { display: none; }
+[data-theme="dark"] .brand-logo-light { display: none; }
+[data-theme="dark"] .brand-logo-dark { display: block; }
+
+.sidebar-nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px 32px 20px;
+}
+.nav-group {
+  margin-bottom: 24px;
+}
+.nav-group-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 8px 2px;
+  letter-spacing: -0.01em;
+}
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--border);
+}
+.nav-list a {
+  display: block;
+  padding: 5px 12px 5px 14px;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  border-radius: 0 6px 6px 0;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+  text-decoration: none;
+}
+.nav-list a:hover {
+  color: var(--text);
+  background: var(--bg-subtle);
+}
+.nav-list a.active {
+  color: var(--text);
+  font-weight: 500;
+  border-left-color: var(--accent);
+  background: var(--bg-muted);
+}
+.nav-sub {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nav-sub a {
+  padding-left: 26px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Main workspace column */
+.main-col {
+  flex: 1;
+  margin-left: var(--sidebar-w);
+  min-width: 0;
+  position: relative;
+}
+
+/* Top Header */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--header-h);
+  padding: 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--header-bg);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 248px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.search-trigger:hover {
+  border-color: var(--text-muted);
+  color: var(--text-secondary);
+}
+.search-trigger kbd {
+  margin-left: auto;
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.topbar-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.topbar-links a {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.topbar-links a:hover { color: var(--text); }
+.topbar-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.icon-btn:hover {
+  background: var(--bg-muted);
+  color: var(--text);
+}
+
+/* Signature soft mint geometric hero backdrop */
+.hero-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 340px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.hero-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 85% at 78% 8%, var(--hero-wash-1) 0%, var(--hero-wash-2) 48%, transparent 100%),
+    linear-gradient(180deg, var(--hero-wash-2) 0%, transparent 100%);
+}
+.hero-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--hero-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--hero-grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  transform: skewY(-5deg);
+  transform-origin: top right;
+  mask-image: radial-gradient(65% 80% at 74% 12%, black 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(65% 80% at 74% 12%, black 0%, transparent 78%);
+}
+
+/* Content Container */
+.content {
+  position: relative;
+  z-index: 1;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 48px 44px 96px;
+}
+
+section {
+  margin-bottom: 64px;
+}
+h1 {
+  font-size: clamp(26px, 3vw, 32px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  margin: 0 0 18px;
+  color: var(--text);
+}
+h2 {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text);
+}
+h3 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 26px 0 10px;
+  color: var(--text);
+}
+p {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+  max-width: 72ch;
+}
+p strong { color: var(--text); font-weight: 600; }
+ul, ol {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  max-width: 72ch;
+}
+li { margin-bottom: 6px; }
+li strong { color: var(--text); }
+
+code {
+  font-family: var(--mono);
+  font-size: 0.87em;
+  background: var(--inline-code-bg);
+  color: var(--inline-code-fg);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+
+/* CTA Row */
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 28px;
+}
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background 0.15s;
+}
+.btn-primary:hover { background: var(--btn-hover); text-decoration: none; }
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-secondary:hover { background: var(--bg-subtle); border-color: var(--text-muted); text-decoration: none; }
+
+/* Callout boxes (matching reference's soft mint info box) */
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 18px;
+  border-radius: 12px;
+  background: var(--callout-bg);
+  border: 1px solid var(--callout-border);
+  color: var(--callout-text);
+  font-size: 14px;
+  line-height: 1.65;
+  margin: 20px 0 28px;
+}
+.callout.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+.callout.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+.callout-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.callout p {
+  margin: 0;
+  color: inherit;
+  max-width: none;
+}
+.callout code {
+  background: rgba(0, 0, 0, 0.06);
+  color: inherit;
+}
+[data-theme="dark"] .callout code {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Interactive TUI Demo (matching reference's 2-panel Demo showcase) */
+.demo-grid {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  gap: 16px;
+  margin-top: 18px;
+  align-items: stretch;
+}
+.demo-controls {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.demo-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.agent-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.agent-btn:hover { border-color: var(--text-muted); }
+.agent-btn.active {
+  border-color: var(--accent-teal);
+  background: var(--callout-bg);
+}
+.agent-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-right: 6px;
+}
+.tier-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+.agent-btn.active .tier-pill {
+  background: var(--accent-teal);
+  color: #ffffff;
+}
+
+.scenario-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sc-btn {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.sc-btn:hover { border-color: var(--text-muted); color: var(--text); }
+.sc-btn.active {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  border-color: var(--btn-bg);
+}
+
+.demo-cmd-form {
+  display: flex;
+  gap: 6px;
+}
+.demo-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.demo-send {
+  padding: 7px 11px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent-teal);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.demo-send:hover { opacity: 0.92; }
+.demo-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.demo-quick button {
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.demo-quick button:hover { color: var(--text); border-color: var(--text-muted); }
+
+/* Right TUI Terminal Panel */
+.tui-screen {
+  position: relative;
+  background: #161412;
+  color: #e7e2da;
+  border-radius: 14px;
+  border: 1px solid #2b2723;
+  box-shadow: var(--shadow-md);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 365px;
+}
+.tui-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: #1d1a17;
+  border-bottom: 1px solid #2d2925;
+  font-size: 11px;
+  color: #a8a096;
+}
+.tui-top .tab-active {
+  color: #e7e2da;
+  background: #27231f;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+.tui-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 168px 1fr;
+  min-height: 265px;
+}
+.tui-side {
+  background: #1a1715;
+  border-right: 1px solid #2d2925;
+  padding: 8px;
+  font-size: 11px;
+}
+.tui-side-hdr {
+  display: flex;
+  justify-content: space-between;
+  color: #8c847a;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.tui-agent-row {
+  padding: 4px 6px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+.tui-agent-row.focused {
+  background: #25211d;
+  border-left-color: #ebb068;
+}
+.tui-agent-row .sub {
+  color: #8c847a;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tui-code-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tui-winbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 10px;
+  background: #231f1b;
+  border-bottom: 1px solid #2d2925;
+  font-size: 11px;
+}
+.tui-code {
+  padding: 8px 10px;
+  flex: 1;
+  overflow-x: auto;
+  font-size: 11.5px;
+}
+.tui-line {
+  display: flex;
+  gap: 10px;
+  padding: 0 4px;
+  border-radius: 2px;
+  white-space: pre;
+}
+.tui-line .ln { color: #676058; width: 18px; text-align: right; user-select: none; }
+.tui-line.add { background: rgba(127, 196, 134, 0.13); }
+.tui-line.add .bar { color: #7fc486; }
+.tui-line.del { background: rgba(227, 119, 108, 0.13); color: #d19088; }
+.tui-line.del .bar { color: #e3776c; }
+.tui-line .bar { width: 8px; }
+.tui-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #211d19;
+  border-top: 1px solid #2d2925;
+  font-size: 11px;
+}
+.tui-pill {
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+.tui-pill.follow { background: #ebb068; color: #161412; }
+.tui-pill.confirm { background: #e3776c; color: #161412; }
+.tui-pill.rec { background: #e3776c; color: #ffffff; }
+.tui-pill.conflict { background: #e3776c; color: #161412; }
+.tui-pill.ro { background: #3b352f; color: #c7bfb5; }
+.tui-msgbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px;
+  background: #141210;
+  font-size: 11px;
+  color: #a8a096;
+  gap: 8px;
+}
+.tui-msgbar .msg-alert { color: #e3776c; font-weight: 500; }
+.tui-msgbar .msg-ok { color: #7fc486; }
+.tui-msgbar .hint { color: #787168; white-space: nowrap; }
+
+/* Safety Gate overlay inside TUI screen */
+.tui-gate-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 10, 9, 0.78);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 5;
+}
+.tui-gate-overlay.open { display: flex; }
+.tui-gate-box {
+  width: 100%;
+  max-width: 390px;
+  background: #1b1815;
+  border: 1.5px solid #e3776c;
+  border-radius: 8px;
+  padding: 14px 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+.tui-gate-title { color: #e3776c; font-weight: 700; margin-bottom: 4px; }
+.tui-gate-meta { color: #9c9489; font-size: 11px; margin-bottom: 10px; }
+.tui-gate-text {
+  background: #141210;
+  border: 1px solid #2d2925;
+  border-radius: 5px;
+  padding: 8px 10px;
+  color: #f4f1ec;
+  margin-bottom: 12px;
+  word-break: break-word;
+}
+.tui-gate-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.tui-gate-actions button {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  cursor: pointer;
+  border: 1px solid #3a342e;
+  background: #25211d;
+  color: #e7e2da;
+}
+.tui-gate-actions button.confirm-btn {
+  background: #e3776c;
+  border-color: #e3776c;
+  color: #161412;
+  font-weight: 700;
+}
+
+/* Tier cards */
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 18px 0 24px;
+}
+.tier-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+.tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.tier-badge {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.tier-badge.t1 { background: #d1fae5; color: #065f46; }
+.tier-badge.t2 { background: #e0f2fe; color: #075985; }
+.tier-badge.t3 { background: #f4f4f5; color: #52525b; }
+[data-theme="dark"] .tier-badge.t1 { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+[data-theme="dark"] .tier-badge.t2 { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+[data-theme="dark"] .tier-badge.t3 { background: #27272a; color: #a1a1aa; }
+.tier-card h3 { margin: 0 0 6px; font-size: 14.5px; }
+.tier-card p { font-size: 13.5px; margin: 0; }
+
+/* Code Blocks with Copy button & Tabs */
+.code-wrap {
+  margin: 14px 0 22px;
+  border: 1px solid var(--code-border);
+  border-radius: 11px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+.code-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #a1a1aa;
+}
+.copy-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: #d4d4d8;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.copy-btn:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--code-fg);
+}
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Tabbed panels */
+.tabs {
+  margin: 16px 0 24px;
+}
+.tab-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.tab-btn {
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  text-align: left;
+}
+th {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-secondary);
+  vertical-align: top;
+}
+tr:last-child td { border-bottom: none; }
+td strong { color: var(--text); }
+
+.badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.badge.ok { background: #d1fae5; color: #065f46; }
+.badge.partial { background: #fef3c7; color: #92400e; }
+.badge.unverified { background: #f4f4f5; color: #52525b; }
+[data-theme="dark"] .badge.ok { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+[data-theme="dark"] .badge.partial { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+[data-theme="dark"] .badge.unverified { background: #27272a; color: #a1a1aa; }
+
+.keycap {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* Search Modal (Ctrl K) */
+.search-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.45);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 60;
+}
+.search-backdrop.open { display: flex; }
+.search-dialog {
+  width: min(560px, calc(100vw - 32px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.search-input-row input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14.5px;
+  outline: none;
+}
+.search-results {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 8px;
+}
+.search-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.search-item:hover, .search-item.selected {
+  background: var(--bg-muted);
+  text-decoration: none;
+}
+.search-item .st { font-size: 13.5px; font-weight: 600; }
+.search-item .sd { font-size: 12px; color: var(--text-muted); }
+
+/* Footer */
+footer {
+  border-top: 1px solid var(--border);
+  padding-top: 28px;
+  margin-top: 40px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Mobile drawer backdrop */
+.drawer-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.4);
+  z-index: 35;
+}
+.drawer-backdrop.open { display: block; }
+
+@media (max-width: 1024px) {
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main-col { margin-left: 0; }
+  .menu-btn { display: inline-flex; }
+  .topbar { padding: 0 18px; }
+  .topbar-links { display: none; }
+  .content { padding: 32px 20px 72px; }
+  .demo-grid { grid-template-columns: 1fr; }
+  .tier-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .search-trigger { width: 170px; }
+  .tui-body { grid-template-columns: 1fr; }
+  .tui-side { border-right: none; border-bottom: 1px solid #2d2925; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Left Sidebar Navigation -->
+  <aside class="sidebar" id="sidebar" aria-label="Documentation navigation">
+    <div class="brand-bar">
+      <a class="brand-link" href="#introduction" aria-label="Head &amp; Shoulder home">
+        <img class="brand-logo-img brand-logo-light" src="assets/logo/logo-full.svg" alt="Head &amp; Shoulder" height="28">
+        <img class="brand-logo-img brand-logo-dark" src="assets/logo/logo-white.svg" alt="Head &amp; Shoulder" height="28">
+      </a>
+    </div>
+    <nav class="sidebar-nav" id="sidebarNav">
+      <div class="nav-group">
+        <div class="nav-group-title">Guides</div>
+        <ul class="nav-list">
+          <li>
+            <a href="#introduction" class="active">Introduction</a>
+            <ul class="nav-sub">
+              <li><a href="#demo">Interactive Demo</a></li>
+              <li><a href="#tiers">Three-Tier Model</a></li>
+            </ul>
+          </li>
+          <li><a href="#quickstart">Quickstart &amp; Install</a></li>
+          <li><a href="#wsl">WSL &amp; Cross-Platform</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Control &amp; Workflows</div>
+        <ul class="nav-list">
+          <li><a href="#profiles">Agent Profiles</a></li>
+          <li><a href="#voice">Voice Control</a></li>
+          <li><a href="#safety">Router &amp; Safety Gate</a></li>
+          <li><a href="#workspace">Shared Workspace</a></li>
+          <li><a href="#forms">Form Filling (MCP)</a></li>
+        </ul>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-title">Reference</div>
+        <ul class="nav-list">
+          <li><a href="#cli">CLI Commands</a></li>
+          <li><a href="#config">Configuration</a></li>
+          <li><a href="#keys">Keybindings</a></li>
+          <li><a href="#support">Verification Matrix</a></li>
+          <li><a href="#security">Security &amp; Terms</a></li>
+        </ul>
+      </div>
+    </nav>
+  </aside>
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- Main Column -->
+  <div class="main-col">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="menu-btn" id="menuBtn" aria-label="Toggle navigation">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <button class="search-trigger" id="searchTrigger" aria-label="Search documentation">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Find something...</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      </div>
+      <div class="topbar-right">
+        <nav class="topbar-links" aria-label="Top navigation">
+          <a href="#introduction">Documentation</a>
+          <a href="#demo">Interactive Demo</a>
+          <a href="#support">Support Matrix</a>
+        </nav>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <button class="icon-btn" id="themeToggle" aria-label="Toggle dark mode" title="Toggle light/dark theme">
+          <svg id="iconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="iconMoon" style="display:none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <a class="icon-btn" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener" aria-label="GitHub repository" title="GitHub repository">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        </a>
+      </div>
+    </header>
+
+    <div class="hero-backdrop" aria-hidden="true"></div>
+
+    <main class="content">
+      <!-- Introduction -->
+      <section id="introduction">
+        <h1>Head &amp; Shoulder · Coding Agent Watch &amp; Control TUI</h1>
+        <h3>Introduction</h3>
+        <p>
+          <strong>head_and_shoulder</strong> is a cross-platform, pure-Go (<code>CGO_ENABLED=0</code>) terminal UI to watch and instruct any coding agent live in a shared workspace — by text or local Whisper voice.
+        </p>
+        <p>
+          Built as a fork of <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> (MIT) and borrowing voice, routing, safety-gate, and double-<code>Esc</code> ideas (zero code) from <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a> (MIT), it runs natively on <strong>Linux, macOS, and Windows</strong> with any mix of paid CLI agents and open-source agents.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn-primary" href="#quickstart">Quickstart →</a>
+          <a class="btn-secondary" href="#demo">Try Interactive Demo</a>
+          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a>
+        </div>
+
+        <div class="callout" role="note">
+          <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-11.25a.75.75 0 0 0-1.5 0v.5a.75.75 0 0 0 1.5 0v-.5ZM10 9.5a.75.75 0 0 0-.75.75v3.5a.75.75 0 0 0 1.5 0v-3.5A.75.75 0 0 0 10 9.5Z" clip-rule="evenodd"/></svg>
+          <p>
+            <strong>Zero credentials, zero telemetry, zero network listeners.</strong> <code>head_and_shoulder</code> never calls model APIs directly and never reads any agent's OAuth tokens or API keys. It spawns the official CLI you are already signed into and talks to its terminal. Pass <code>--read-only</code> to disable all control and never open the microphone.
+          </p>
+        </div>
+      </section>
+
+      <!-- Interactive TUI Demo -->
+      <section id="demo">
+        <h2>Interactive TUI Demo</h2>
+        <p>
+          Explore how <code>head_and_shoulder</code> tracks mixed-tier agents, routes typed or voice instructions, flags file conflicts, isolates worktrees, and gates destructive actions before they reach an agent.
+        </p>
+
+        <div class="demo-grid">
+          <div class="demo-controls">
+            <div>
+              <div class="demo-label">Focused Agent (click to switch)</div>
+              <div class="agent-picker" id="demoAgentPicker">
+                <button class="agent-btn active" data-agent="0">
+                  <span><span class="agent-dot" style="background:#ebb068"></span>A1 codex</span>
+                  <span class="tier-pill">T1</span>
+                </button>
+                <button class="agent-btn" data-agent="1">
+                  <span><span class="agent-dot" style="background:#6cc9c6"></span>A2 aider</span>
+                  <span class="tier-pill">T2</span>
+                </button>
+                <button class="agent-btn" data-agent="2">
+                  <span><span class="agent-dot" style="background:#c098eb"></span>A3 claude</span>
+                  <span class="tier-pill">T3 · watch</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="demo-label">Workspace Scenario</div>
+              <div class="scenario-pills" id="demoScenarios">
+                <button class="sc-btn active" data-sc="normal">Shared</button>
+                <button class="sc-btn" data-sc="conflict">⚠ Conflict</button>
+                <button class="sc-btn" data-sc="worktrees">--worktrees</button>
+                <button class="sc-btn" data-sc="voice">● REC Voice</button>
+                <button class="sc-btn" data-sc="readonly">--read-only</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="demo-label">Send Instruction (live router + safety gate)</div>
+              <form class="demo-cmd-form" id="demoForm">
+                <input class="demo-input" id="demoInput" type="text" placeholder="A2, add parser tests" autocomplete="off">
+                <button class="demo-send" type="submit">Send</button>
+              </form>
+              <div class="demo-quick" style="margin-top:8px">
+                <button type="button" data-sample="A2, add tests for router">A2, add tests</button>
+                <button type="button" data-sample="git push --force origin main">force push (gate)</button>
+                <button type="button" data-sample="stop all">stop all</button>
+                <button type="button" id="demoEscBtn">Esc ×2 stop</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tui-screen" id="tuiScreen" aria-label="Interactive TUI preview">
+            <div class="tui-top">
+              <div><span class="tab-active" id="tuiTabFile">router.go +</span> <span style="margin-left:8px;color:#787168">gate.go</span></div>
+              <div id="tuiRepoTop">project · main  13:24:05</div>
+            </div>
+            <div class="tui-body">
+              <div class="tui-side" id="tuiSidebar"></div>
+              <div class="tui-code-pane">
+                <div class="tui-winbar">
+                  <span id="tuiWinLeft"></span>
+                  <span id="tuiWinRight" style="color:#ebb068">editing</span>
+                </div>
+                <div class="tui-code" id="tuiCode"></div>
+              </div>
+            </div>
+            <div class="tui-status" id="tuiStatus"></div>
+            <div class="tui-msgbar" id="tuiMsgbar"></div>
+
+            <!-- Interactive Safety Gate Modal -->
+            <div class="tui-gate-overlay" id="tuiGate">
+              <div class="tui-gate-box">
+                <div class="tui-gate-title" id="gateTitle">SAFETY GATE · CONFIRM (5s)</div>
+                <div class="tui-gate-meta" id="gateMeta">Target: A1 codex · matched: force push</div>
+                <div class="tui-gate-text" id="gateText">git push --force origin main</div>
+                <div class="tui-gate-actions">
+                  <button type="button" id="gateCancel">n / Esc Cancel</button>
+                  <button type="button" class="confirm-btn" id="gateConfirm">y / Enter Confirm</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Three-Tier Model -->
+      <section id="tiers">
+        <h2>Three-Tier Agent-Agnostic Architecture</h2>
+        <p>
+          Core packages (<code>router</code>, <code>gate</code>, <code>voice</code>, <code>ui</code>, <code>config</code>, generic watcher) contain <strong>zero agent names</strong> — enforced by CI on every push. Every agent splits cleanly into <strong>Watch</strong> (how we see it) and <strong>Control</strong> (how we talk to it), surfaced via tier badges in the UI:
+        </p>
+
+        <div class="tier-grid">
+          <div class="tier-card">
+            <div class="tier-head">
+              <h3>Full</h3>
+              <span class="tier-badge t1">T1</span>
+            </div>
+            <p>Built-in session log parser (inherited from shoulder) + PTY or Unix <code>tmux</code> control. Maps PTY sessions to logs by working directory and start time.</p>
+          </div>
+          <div class="tier-card">
+            <div class="tier-head">
+              <h3>Generic</h3>
+              <span class="tier-badge t2">T2</span>
+            </div>
+            <p>Any CLI agent started via <code>run -- &lt;cmd&gt;</code>. Captures sanitized PTY output + filesystem/git file changes, honestly labeled <code>output + file changes</code> and <code>(est.)</code>.</p>
+          </div>
+          <div class="tier-card">
+            <div class="tier-head">
+              <h3>Watch-only</h3>
+              <span class="tier-badge t3">T3</span>
+            </div>
+            <p>Agents launched outside <code>head_and_shoulder</code> whose logs are parsed read-only (marked <code>no control</code>). On Linux/macOS, panes inside <code>tmux</code> upgrade to control.</p>
+          </div>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-hdr"><span>architecture</span></div>
+          <pre><code>mic ─▶ ffmpeg (16 kHz WAV) ─▶ local whisper.cpp ─┐
+                                                 ▼
+typed input ─────────────────────────────────▶ router ─▶ safety gate ─▶ PTY / tmux / resume ─▶ agent (any)
+                                                                                                    │
+TUI (A1..A9, T1/T2/T3 badges, conflicts) ◀── internal/watch (parsers) + generic watcher ◀───────────┘</code></pre>
+        </div>
+      </section>
+
+      <!-- Quickstart & Install -->
+      <section id="quickstart">
+        <h2>Quickstart &amp; Install</h2>
+        <p>
+          Every release ships five static <code>CGO_ENABLED=0</code> binaries (<code>linux/amd64</code>, <code>linux/arm64</code>, <code>darwin/amd64</code>, <code>darwin/arm64</code>, <code>windows/amd64</code>) plus <code>checksums.txt</code>.
+        </p>
+
+        <div class="tabs" data-tabs="install">
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="go-install">go install</button>
+            <button class="tab-btn" data-tab="source">Build from source</button>
+            <button class="tab-btn" data-tab="releases">Release binaries</button>
+          </div>
+          <div class="tab-panel active" data-panel="go-install">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>CGO_ENABLED=0 go install github.com/JakeNLelis/head_and_shoulder/cmd/head_and_shoulder@latest</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="source">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>git clone https://github.com/JakeNLelis/head_and_shoulder.git
+cd head_and_shoulder
+CGO_ENABLED=0 go build -trimpath -o head_and_shoulder ./cmd/head_and_shoulder</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="releases">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>releases</span></div>
+              <pre><code># Download the archive for your OS/arch from GitHub Releases and verify:
+sha256sum -c checksums.txt</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <h3>First commands</h3>
+        <div class="code-wrap">
+          <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code># Watch sessions in the current git repository (auto-attaches matching tmux panes on Unix)
+head_and_shoulder
+
+# Pure watch-only mode (disables all control and microphone, like shoulder)
+head_and_shoulder --read-only
+
+# Start ANY CLI coding agent inside a PTY (Tier 2 generic watching + control)
+head_and_shoulder run -- aider --no-auto-commits
+
+# Start a named profile (Tier 1 or Tier 2)
+head_and_shoulder run --profile codex
+
+# Start multiple agents, each isolated in its own git worktree &amp; branch
+head_and_shoulder run --worktrees --profile codex --profile claude</code></pre>
+        </div>
+      </section>
+
+      <!-- WSL & Cross-Platform -->
+      <section id="wsl">
+        <h2>WSL &amp; Cross-Platform Notes</h2>
+        <ul>
+          <li><strong>No cgo anywhere:</strong> All five targets compile with <code>CGO_ENABLED=0</code>. PTYs use <code>github.com/aymanbagabas/go-pty</code> (Unix PTY on Linux/macOS and ConPTY on Windows).</li>
+          <li><strong>No signals for interrupt:</strong> Interrupt writes the profile's byte sequence (e.g. <code>\u001b</code> or <code>\u0003</code>) into the PTY so it behaves identically on Windows and Unix.</li>
+          <li><strong>Windows external agents:</strong> <code>tmux</code> is excluded via <code>//go:build !windows</code>; agents launched outside <code>head_and_shoulder</code> on Windows are watch-only (<code>T3</code>).</li>
+        </ul>
+        <div class="callout warn" role="note">
+          <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 6a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 6Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
+          <p>
+            <strong>WSL Caveat:</strong> If your coding agents run inside <strong>WSL 2</strong>, run the Linux binary of <code>head_and_shoulder</code> inside the same WSL 2 distribution — not native Windows PowerShell. Otherwise Linux session log paths (<code>~/.claude</code>, <code>~/.codex</code>) and working directories (<code>/home/...</code>) will not match Windows paths (<code>C:\...</code>).
+          </p>
+        </div>
+      </section>
+
+      <!-- Agent Profiles -->
+      <section id="profiles">
+        <h2>Agent Profiles &amp; Control Adapters</h2>
+        <p>
+          Adding a new open-source agent requires <strong>only a profile entry in <code>config.toml</code></strong> — no recompilation. Built-in defaults ship for <code>claude</code>, <code>codex</code>, <code>gemini</code>, <code>opencode</code>, and <code>omp</code>, each marked <code>verified = false</code> until confirmed in a real run on your OS.
+        </p>
+
+        <div class="code-wrap">
+          <div class="code-hdr"><span>config.toml — adding open-source agents</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code>[agents.aider]
+command    = "aider"
+args       = ["--no-auto-commits"]
+log_parser = "none"      # Tier 2: PTY output + filesystem/git file changes
+paste      = "raw"       # "bracketed" or "raw"
+submit     = "\r"
+interrupt  = "\u0003"    # Ctrl+C
+
+[agents.goose]
+command    = "goose"
+args       = ["session"]
+log_parser = "none"
+paste      = "raw"
+submit     = "\r"
+interrupt  = "\u0003"</code></pre>
+        </div>
+
+        <h3>Control Adapters (priority order)</h3>
+        <ol>
+          <li><strong>PTYAgent (all OSes):</strong> Primary adapter via <code>go-pty</code> (Unix PTY + Windows ConPTY). Drives bracketed or raw paste, submit bytes, interrupt bytes, approve/deny keys, and terminal resizing purely from the profile.</li>
+          <li><strong>TmuxAgent (Linux/macOS only):</strong> Uses <code>tmux send-keys -l</code> (literal UTF-8) and <code>-H</code> (exact hex bytes) to upgrade already-running Tier-3 agents in tmux panes. Auto-discovers matching panes or accepts <code>--tmux-pane %N</code>.</li>
+          <li><strong>ResumeAgent (optional fallback):</strong> Enabled with <code>head_and_shoulder run --profile NAME --resume</code> when a profile sets <code>resume_command</code> containing a <code>{text}</code> placeholder. Splits argv safely without a shell; <code>Interrupt()</code> and <code>Approve()</code> return <code>ErrUnsupported</code>.</li>
+        </ol>
+      </section>
+
+      <!-- Voice Control -->
+      <section id="voice">
+        <h2>Voice Control (Local Whisper + ffmpeg)</h2>
+        <p>
+          Terminals report key presses but never releases, so voice uses <strong>toggle recording</strong>: press <span class="keycap">v</span> to start (<code>● REC</code>), press <span class="keycap">v</span> again to stop and transcribe (<code>STT…</code>), or <span class="keycap">Esc</span> to cancel. Recording uses <code>ffmpeg</code> as a subprocess (no cgo), capturing 16 kHz mono WAV and finalizing cleanly by sending <code>q</code> to stdin.
+        </p>
+
+        <div class="tabs" data-tabs="voice-os">
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="linux">Linux</button>
+            <button class="tab-btn" data-tab="macos">macOS</button>
+            <button class="tab-btn" data-tab="windows">Windows</button>
+          </div>
+          <div class="tab-panel active" data-panel="linux">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Linux (PulseAudio)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>sudo apt install ffmpeg
+# Captures with: ffmpeg -f pulse -i default -ac 1 -ar 16000 -f wav pipe:1</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="macos">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>macOS (AVFoundation)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>brew install ffmpeg
+# Captures with: ffmpeg -f avfoundation -i ":0" -ac 1 -ar 16000 -f wav pipe:1</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="windows">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Windows (DirectShow)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>winget install Gyan.FFmpeg
+head_and_shoulder devices
+
+# Then paste the exact device name into config.toml:
+# [voice]
+# device = "Microphone (Your Mic Name)"</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <h3>Local whisper.cpp Server (Default: 127.0.0.1:8178)</h3>
+        <p>
+          By default audio never leaves your machine. <code>whisper-server</code> defaults to port <code>8080</code> and path <code>/inference</code>, so pass explicit flags to match the OpenAI-compatible <code>/v1/audio/transcriptions</code> path:
+        </p>
+        <div class="code-wrap">
+          <div class="code-hdr"><span>whisper.cpp server</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code>whisper-server -m ggml-base.en.bin \
+  --host 127.0.0.1 \
+  --port 8178 \
+  --inference-path /v1/audio/transcriptions</code></pre>
+        </div>
+        <p>
+          Non-loopback STT URLs are rejected unless you explicitly set <code>allow_remote = true</code> under <code>[voice]</code>, which displays a one-time notice the first time recording starts.
+        </p>
+      </section>
+
+      <!-- Router & Safety Gate -->
+      <section id="safety">
+        <h2>Router, Instant Commands &amp; Safety Gate</h2>
+        <p>
+          Typed and voice-transcribed instructions pass through the same local parser: prefix with a tag (<code>A2, add tests</code>) or profile name (<code>aider, fix lint</code>; asks which tag if multiple share the name), or omit the prefix to target the focused agent.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Instant Command</th><th>Behavior (case-insensitive, local, no model)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>stop</code></td><td>Sends <code>Interrupt()</code> to the target or focused controllable agent</td></tr>
+              <tr><td><code>stop all</code></td><td>Sends <code>Interrupt()</code> to every running controllable agent</td></tr>
+              <tr><td><code>approve</code> / <code>deny</code></td><td>Sends the profile's approve/deny key; voice <code>approve</code> always opens a confirmation modal showing what is being approved. Returns a clear hint if no approve key is configured.</td></tr>
+              <tr><td><code>focus A3</code> / <code>focus 3</code></td><td>Pins focus to agent tag <code>A3</code></td></tr>
+              <tr><td><code>status</code></td><td>Shows a compact active / waiting / done fleet summary</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Destructive-Intent Safety Gate &amp; Double-Esc Stop</h3>
+        <ul>
+          <li><strong>Safety gate:</strong> Matches configurable keywords (<code>delete</code>, <code>remove</code>, <code>rm</code>, <code>force push</code>, <code>reset --hard</code>, <code>drop</code>, <code>deploy</code>, <code>publish</code>, <code>pay</code>, <code>purchase</code>, <code>checkout</code>, <code>submit</code>, <code>send</code>, <code>password</code>, <code>credit card</code>, <code>2fa</code>, <code>token</code>, <code>credentials</code>, <code>secrets</code>). Displays the exact instruction and a countdown (default <code>5s</code>). <strong>No answer cancels.</strong></li>
+          <li><strong>Emergency stop:</strong> Pressing <span class="keycap">Esc</span> twice within 1 second interrupts every running controllable agent immediately.</li>
+        </ul>
+      </section>
+
+      <!-- Shared Workspace -->
+      <section id="workspace">
+        <h2>Shared Workspace, Conflict Warnings &amp; Worktrees</h2>
+        <ul>
+          <li><strong>File conflict detection:</strong> Whenever two or more agents (across any combination of <code>T1</code>, <code>T2</code>, and <code>T3</code>) edit the same file in the same working tree, the UI displays a <code>⚠ N conflict</code> status pill, a winbar <code>⚠ A1,A2</code> badge, a sidebar <code>⚠</code> file marker, and a flash warning.</li>
+          <li><strong>Worktree isolation (<code>--worktrees</code>):</strong> Creates a dedicated <code>git worktree</code> and branch (<code>hs/&lt;name&gt;-&lt;N&gt;</code>) outside the main working tree for each launched agent, watches all linked worktrees automatically, displays <code>[branch]</code> in the sidebar, and keeps created worktrees on exit so uncommitted work is never lost.</li>
+        </ul>
+      </section>
+
+      <!-- Form Filling -->
+      <section id="forms">
+        <h2>Form Filling (Via Agent Tools)</h2>
+        <p>
+          <code>head_and_shoulder</code> does <strong>not</strong> implement screen capture, mouse/keyboard automation, or browser automation. It relays your text or voice instructions to your coding agent, and the agent fills forms using its own MCP servers or scripts.
+        </p>
+
+        <h3>Web Forms — Playwright MCP (Recommended, All 3 OSes)</h3>
+        <div class="tabs" data-tabs="mcp-web">
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-tab="claude">Claude Code</button>
+            <button class="tab-btn" data-tab="codex">Codex</button>
+            <button class="tab-btn" data-tab="json">Gemini / Cursor</button>
+            <button class="tab-btn" data-tab="opencode">opencode</button>
+          </div>
+          <div class="tab-panel active" data-panel="claude">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>Claude Code (verified in Playwright &amp; Claude docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>claude mcp add playwright npx @playwright/mcp@latest</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="codex">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>~/.codex/config.toml (verified in Playwright &amp; Codex docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>[mcp_servers.playwright]
+command = "npx"
+args = ["@playwright/mcp@latest"]</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="json">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>mcpServers JSON (verified in Playwright docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["@playwright/mcp@latest"]
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="opencode">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>opencode.json (verified in opencode docs; not run locally)</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>{
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "@playwright/mcp@latest"]
+      }
+    }
+  }
+}</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <h3>Desktop-App Forms — Freefall MCP Server</h3>
+        <p>
+          For native desktop applications, agents with MCP support can register <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">Freefall</a> (macOS-first; Windows and Linux in preview). Snippets verified against Freefall's README (not executed locally):
+        </p>
+        <div class="code-wrap">
+          <div class="code-hdr"><span>Freefall MCP snippets</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code># Claude Code
+claude mcp add freefall -- freefall mcp
+
+# Codex (~/.codex/config.toml)
+[mcp_servers.freefall]
+command = "freefall"
+args = ["mcp"]
+
+# Cursor (.cursor/mcp.json)
+{ "mcpServers": { "freefall": { "command": "freefall", "args": ["mcp"] } } }</code></pre>
+        </div>
+
+        <div class="callout danger" role="note">
+          <svg class="callout-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-8-5a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0v-4.5A.75.75 0 0 1 10 5Zm0 10a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd"/></svg>
+          <p>
+            <strong>Never speak passwords, credit card numbers, 2FA codes, or API keys.</strong> Transcripts are never logged, but audio pickup and terminal buffers can expose dictated secrets. Use test accounts, sandbox data, or a password manager while testing form-filling workflows; irreversible actions (submit, pay, send) are caught by the safety gate.
+          </p>
+        </div>
+      </section>
+
+      <!-- CLI Commands -->
+      <section id="cli">
+        <h2>CLI Commands &amp; Flags</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Command</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>head_and_shoulder [flags] [dir]</code></td><td>Open the TUI for <code>dir</code> (defaults to git top level). Flags: <code>--since</code>, <code>--splits</code>, <code>--signs</code>, <code>--all</code>, <code>--hide-done</code>, <code>--read-only</code>, <code>--tmux-pane</code>, <code>--version</code>.</td></tr>
+              <tr><td><code>head_and_shoulder run [flags] -- &lt;cmd...&gt;</code></td><td>Launch one or more agents inside PTYs (or <code>--resume</code>) and attach the TUI. Supports repeatable <code>--profile</code>, <code>--worktrees</code>, <code>--dir</code>, and <code>--list</code>.</td></tr>
+              <tr><td><code>head_and_shoulder devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
+              <tr><td><code>head_and_shoulder status [flags] [dir]</code></td><td>Print a one-line fleet summary suitable for tmux or shell status bars.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Configuration -->
+      <section id="config">
+        <h2>Configuration (config.toml)</h2>
+        <p>
+          Stored at <code>&lt;os.UserConfigDir()&gt;/head_and_shoulder/config.toml</code> (override with <code>HEAD_AND_SHOULDER_CONFIG</code>). Unknown keys fail fast with exact line numbers; CLI flags always override the file.
+        </p>
+        <div class="code-wrap">
+          <div class="code-hdr"><span>config.toml</span><button class="copy-btn" data-copy>Copy</button></div>
+          <pre><code>since = "1h"
+all = false
+hide_done = false
+signs = false
+splits = false
+editor = "nvim"
+
+[keys]
+input = "i"
+voice = "v"
+interrupt = "I"
+
+[gate]
+countdown = "5s"
+# keywords = ["rm ", "delete", "force push", "reset --hard", "deploy", "publish", "pay", "submit"]
+
+[voice]
+stt_url = "http://127.0.0.1:8178/v1"
+model = "whisper-1"
+language = ""
+device = ""            # required on Windows (run `head_and_shoulder devices`)
+allow_remote = false
+api_key_env = ""       # optional env var name for bearer token
+
+[agents.codex]
+command = "codex"
+args = []
+log_parser = "codex"
+paste = "bracketed"
+submit = "\r"
+interrupt = "\u001b"
+approve_yes = "y"
+approve_no = "n"
+resume_command = ""
+verified = false</code></pre>
+        </div>
+      </section>
+
+      <!-- Keybindings -->
+      <section id="keys">
+        <h2>Keybindings</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="keycap">i</span></td><td>Open the instruction input bar</td></tr>
+              <tr><td><span class="keycap">v</span></td><td>Start / stop voice recording toggle</td></tr>
+              <tr><td><span class="keycap">I</span></td><td>Interrupt the focused controllable agent</td></tr>
+              <tr><td><span class="keycap">Esc</span> <span class="keycap">Esc</span></td><td>Emergency stop (within 1s) — interrupts all running controllable agents</td></tr>
+              <tr><td><span class="keycap">1</span>–<span class="keycap">9</span></td><td>Focus agent <code>A1</code>–<code>A9</code></td></tr>
+              <tr><td><span class="keycap">f</span> / <span class="keycap">s</span> / <span class="keycap">d</span></td><td>Follow mode / split panes / toggle inline diff vs. signs</td></tr>
+              <tr><td><span class="keycap">a</span> / <span class="keycap">h</span> / <span class="keycap">e</span></td><td>All projects / hide done agents / open focused file in editor</td></tr>
+              <tr><td><span class="keycap">?</span> / <span class="keycap">q</span></td><td>Toggle key help / quit</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Support & Verification Matrix -->
+      <section id="support">
+        <h2>Support &amp; Honest Verification Matrix</h2>
+        <p>
+          Default agent profiles ship with <code>verified = false</code> until tested against a real installed CLI binary. Below is the exact verification state across Linux, macOS, and Windows:
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Capability / Agent</th><th>Linux</th><th>macOS</th><th>Windows</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Vet, Tests &amp; 5-Target <code>CGO_ENABLED=0</code> Build</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>GitHub Actions CI + local Windows 11 across all 10 packages</td>
+              </tr>
+              <tr>
+                <td><strong>PTY / ConPTY (<code>go-pty v0.2.3</code>)</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Verified with real fake CLIs exercising 2 distinct profiles</td>
+              </tr>
+              <tr>
+                <td><strong>Tier-2 Generic Watcher &amp; Git Worktrees</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Verified with real <code>fsnotify</code>, ANSI stripping, and <code>git worktree</code></td>
+              </tr>
+              <tr>
+                <td><strong><code>TmuxAgent</code> &amp; <code>ResumeAgent</code></strong></td>
+                <td><span class="badge partial">Unit-tested</span></td>
+                <td><span class="badge partial">Unit-tested</span></td>
+                <td><span class="badge partial">Resume only</span></td>
+                <td>Mock runner tests; live tmux server &amp; real CLI <code>--help</code> unverified</td>
+              </tr>
+              <tr>
+                <td><strong>Voice STT &amp; <code>ffmpeg</code> Capture</strong></td>
+                <td><span class="badge partial">STT verified</span></td>
+                <td><span class="badge partial">STT verified</span></td>
+                <td><span class="badge partial">STT verified</span></td>
+                <td>Fake HTTP server tested; live <code>ffmpeg</code> hardware &amp; <code>whisper-server</code> unverified</td>
+              </tr>
+              <tr>
+                <td><strong>Claude Code / Codex / Gemini CLI / opencode / omp</strong></td>
+                <td><span class="badge unverified">Profile unverified</span></td>
+                <td><span class="badge unverified">Profile unverified</span></td>
+                <td><span class="badge unverified">Profile unverified</span></td>
+                <td>Parsers unit-tested on synthetic logs; live CLI key sequences marked <code>verified = false</code></td>
+              </tr>
+              <tr>
+                <td><strong>Goose / Aider (Tier 2 Generic)</strong></td>
+                <td><span class="badge unverified">Unverified live</span></td>
+                <td><span class="badge unverified">Unverified live</span></td>
+                <td><span class="badge unverified">Unverified live</span></td>
+                <td>Configured via <code>config.toml</code>; vendor docs confirm Windows/WSL support</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Security & Provider Terms -->
+      <section id="security">
+        <h2>Security, Privacy &amp; Provider Terms</h2>
+        <ul>
+          <li><strong>Local-first privacy:</strong> No telemetry, no network listeners. Audio goes only to <code>voice.stt_url</code> (loopback <code>127.0.0.1</code> by default) and transcripts are never logged.</li>
+          <li><strong>No credential touching:</strong> Never reads, copies, or stores any agent's login state, OAuth tokens, or API keys.</li>
+          <li><strong><code>--read-only</code> guarantee:</strong> Disables all PTY/tmux/resume input and never opens the microphone.</li>
+          <li><strong>Provider Terms &amp; Subscription Limits:</strong> Consumer plans (Claude Pro/Max, ChatGPT Plus/Pro, personal Google accounts) enforce rolling session/daily quotas and generally disallow unattended high-volume automation loops. For continuous or heavy multi-agent automation, providers recommend commercial API-key billing with spend caps.</li>
+        </ul>
+      </section>
+
+      <footer>
+        <div>MIT License · Forked from <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> · Ideas inspired by <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a></div>
+        <div><a href="assets/logo/brand-showcase.html">Brand Assets</a> · <a href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub Repository</a></div>
+      </footer>
+    </main>
+  </div>
+</div>
+
+<!-- Ctrl+K Search Modal -->
+<div class="search-backdrop" id="searchModal" role="dialog" aria-modal="true" aria-label="Search documentation">
+  <div class="search-dialog">
+    <div class="search-input-row">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted)"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="searchInput" type="text" placeholder="Search guides, flags, voice, MCP, config..." autocomplete="off">
+      <span class="keycap">Esc</span>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* Theme toggle (defaults to crisp light mode from reference) */
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("themeToggle");
+  const iconSun = document.getElementById("iconSun");
+  const iconMoon = document.getElementById("iconMoon");
+  function setTheme(mode) {
+    if (mode === "dark") {
+      root.setAttribute("data-theme", "dark");
+      iconSun.style.display = "none";
+      iconMoon.style.display = "block";
+    } else {
+      root.removeAttribute("data-theme");
+      iconSun.style.display = "block";
+      iconMoon.style.display = "none";
+    }
+    try { localStorage.setItem("hs-theme", mode); } catch {}
+  }
+  try {
+    const saved = localStorage.getItem("hs-theme");
+    if (saved === "dark") setTheme("dark");
+  } catch {}
+  themeBtn.addEventListener("click", () => {
+    setTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
+  });
+
+  /* Mobile sidebar drawer */
+  const sidebar = document.getElementById("sidebar");
+  const drawerBackdrop = document.getElementById("drawerBackdrop");
+  const menuBtn = document.getElementById("menuBtn");
+  function toggleDrawer(open) {
+    sidebar.classList.toggle("open", open);
+    drawerBackdrop.classList.toggle("open", open);
+  }
+  menuBtn.addEventListener("click", () => toggleDrawer(!sidebar.classList.contains("open")));
+  drawerBackdrop.addEventListener("click", () => toggleDrawer(false));
+  document.querySelectorAll("#sidebarNav a").forEach(a => {
+    a.addEventListener("click", () => toggleDrawer(false));
+  });
+
+  /* Scroll spy for sidebar active state */
+  const navLinks = Array.from(document.querySelectorAll("#sidebarNav a"));
+  const sections = navLinks.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  function updateSpy() {
+    let cur = sections[0];
+    const y = window.scrollY + 120;
+    for (const s of sections) {
+      if (s.offsetTop <= y) cur = s;
+    }
+    navLinks.forEach(a => a.classList.toggle("active", cur && a.getAttribute("href") === "#" + cur.id));
+  }
+  window.addEventListener("scroll", updateSpy, { passive: true });
+  updateSpy();
+
+  /* Tabbed panels */
+  document.querySelectorAll(".tabs").forEach(group => {
+    const btns = group.querySelectorAll(".tab-btn");
+    const panels = group.querySelectorAll(".tab-panel");
+    btns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.tab;
+        btns.forEach(b => b.classList.toggle("active", b === btn));
+        panels.forEach(p => p.classList.toggle("active", p.dataset.panel === key));
+      });
+    });
+  });
+
+  /* Copy buttons */
+  document.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const code = btn.closest(".code-wrap").querySelector("pre").innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = orig, 1400);
+      } catch {}
+    });
+  });
+
+  /* Ctrl+K Search */
+  const searchIndex = [
+    { title: "Introduction", desc: "Overview, zero credentials, shoulder & Freefall credits", href: "#introduction" },
+    { title: "Interactive TUI Demo", desc: "Try agent routing, safety gate countdown, conflicts, worktrees, voice", href: "#demo" },
+    { title: "Three-Tier Model (T1 / T2 / T3)", desc: "Agent-agnostic watch + control architecture", href: "#tiers" },
+    { title: "Quickstart & Install", desc: "go install, source build CGO_ENABLED=0, release binaries", href: "#quickstart" },
+    { title: "WSL & Cross-Platform", desc: "Windows ConPTY, WSL 2 caveat, Linux/macOS/Windows behavior", href: "#wsl" },
+    { title: "Agent Profiles & Adapters", desc: "config.toml profiles for aider/goose, PTYAgent, TmuxAgent, ResumeAgent", href: "#profiles" },
+    { title: "Voice Control (ffmpeg + whisper.cpp)", desc: "Toggle v, devices subcommand, port 8178 /v1/audio/transcriptions", href: "#voice" },
+    { title: "Router, Instant Commands & Safety Gate", desc: "A2 routing, stop all, approve, 5s countdown, double-Esc stop", href: "#safety" },
+    { title: "Shared Workspace & --worktrees", desc: "File conflict warnings, git worktree branch isolation", href: "#workspace" },
+    { title: "Form Filling (Playwright & Freefall MCP)", desc: "Web forms with Playwright MCP, desktop forms with Freefall MCP, safety", href: "#forms" },
+    { title: "CLI Commands & Flags", desc: "run, devices, status, --read-only, --worktrees, --resume, --tmux-pane", href: "#cli" },
+    { title: "Configuration (config.toml)", desc: "[keys], [gate], [voice], [agents.<name>] reference", href: "#config" },
+    { title: "Keybindings", desc: "i, v, I, Esc Esc, 1-9, f, s, d, ?", href: "#keys" },
+    { title: "Support & Verification Matrix", desc: "Honest verified vs unverified table across Linux, macOS, Windows", href: "#support" },
+    { title: "Security, Privacy & Provider Terms", desc: "No telemetry, no listeners, --read-only, subscription limits", href: "#security" }
+  ];
+  const searchModal = document.getElementById("searchModal");
+  const searchInput = document.getElementById("searchInput");
+  const searchResults = document.getElementById("searchResults");
+  function openSearch() {
+    searchModal.classList.add("open");
+    searchInput.value = "";
+    renderSearch("");
+    setTimeout(() => searchInput.focus(), 10);
+  }
+  function closeSearch() { searchModal.classList.remove("open"); }
+  function renderSearch(q) {
+    const ql = q.trim().toLowerCase();
+    const hits = searchIndex.filter(it => !ql || it.title.toLowerCase().includes(ql) || it.desc.toLowerCase().includes(ql));
+    searchResults.innerHTML = hits.length
+      ? hits.map((it, i) => `<a class="search-item${i === 0 ? " selected" : ""}" href="${it.href}"><span class="st">${it.title}</span><span class="sd">${it.desc}</span></a>`).join("")
+      : `<div style="padding:16px;color:var(--text-muted);font-size:13px">No matching sections for "${ql.replace(/</g, "&lt;")}"</div>`;
+    searchResults.querySelectorAll("a").forEach(a => a.addEventListener("click", closeSearch));
+  }
+  document.getElementById("searchTrigger").addEventListener("click", openSearch);
+  searchModal.addEventListener("click", e => { if (e.target === searchModal) closeSearch(); });
+  searchInput.addEventListener("input", () => renderSearch(searchInput.value));
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      searchModal.classList.contains("open") ? closeSearch() : openSearch();
+    } else if (e.key === "Escape" && searchModal.classList.contains("open")) {
+      closeSearch();
+    }
+  });
+
+  /* Interactive TUI Simulator */
+  const demoAgents = [
+    {
+      tag: "A1", name: "codex", tier: 1, color: "#ebb068", branch: "hs/codex-1",
+      file: "router.go", state: "editing", detail: "router.go:42",
+      lines: [
+        { n: 39, t: " ", txt: "func Parse(input string) Command {" },
+        { n: 40, t: "-", txt: "    return Command{Text: input}" },
+        { n: 41, t: "+", txt: "    target, rest := splitTarget(input)" },
+        { n: 42, t: "+", txt: "    return matchInstant(target, rest)" },
+        { n: 43, t: " ", txt: "}" }
+      ]
+    },
+    {
+      tag: "A2", name: "aider", tier: 2, color: "#6cc9c6", branch: "hs/aider-1",
+      file: "router.go", state: "working (est.)", detail: "output + file changes",
+      lines: [
+        { n: 12, t: " ", txt: "# PTY output (sanitized, tier 2)" },
+        { n: 13, t: "+", txt: "> Running go test ./internal/router..." },
+        { n: 14, t: "+", txt: "PASS  TestRouteByTagAndName (0.01s)" },
+        { n: 15, t: " ", txt: "# Detected file change (est.): router.go" }
+      ]
+    },
+    {
+      tag: "A3", name: "claude", tier: 3, color: "#c098eb", branch: "main",
+      file: "gate.go", state: "reading", detail: "no control · gate.go:18",
+      lines: [
+        { n: 16, t: " ", txt: "// Destructive instructions require confirmation" },
+        { n: 17, t: " ", txt: "func (g *Gate) Check(text string) Result {" },
+        { n: 18, t: "+", txt: "    return g.matchKeywords(strings.ToLower(text))" },
+        { n: 19, t: " ", txt: "}" }
+      ]
+    }
+  ];
+  const gateKeywords = ["delete", "remove", "rm ", "force push", "--force", "reset --hard", "drop", "deploy", "publish", "pay", "submit", "password", "token", "secret"];
+
+  let focusIdx = 0;
+  let scenario = "normal";
+  let flashMsg = { text: "project · 3 agents on main · ? for keys", cls: "" };
+  let gateTimer = null;
+  let gateSecs = 5;
+  let gatePending = null;
+
+  function renderTUI() {
+    const a = demoAgents[focusIdx];
+    const isRO = scenario === "readonly";
+    const isConflict = scenario === "conflict";
+    const isWT = scenario === "worktrees";
+    const isVoice = scenario === "voice";
+
+    document.getElementById("tuiTabFile").textContent = a.file + " +";
+    document.getElementById("tuiRepoTop").textContent = (isWT ? "project · worktrees" : "project · main") + "  13:24:05";
+
+    const side = document.getElementById("tuiSidebar");
+    side.innerHTML = `<div class="tui-side-hdr"><span>AGENTS</span><span>●2 ○0 ✓1</span></div>` +
+      demoAgents.map((ag, i) => {
+        const tBadge = isRO ? "T3" : "T" + ag.tier;
+        const sub = isWT ? `[${ag.branch}] ${ag.detail}` : ag.detail;
+        return `<div class="tui-agent-row${i === focusIdx ? " focused" : ""}" data-idx="${i}">
+          <div><span style="color:${ag.color};font-weight:700">${ag.tag}</span> ${ag.name} <span style="color:${tBadge === "T3" ? "#787168" : "#6cc9c6"}">${tBadge}</span></div>
+          <div class="sub">${sub}</div>
+        </div>`;
+      }).join("") +
+      `<div class="tui-side-hdr" style="margin-top:10px"><span>FILES</span><span>2 changed${isConflict ? " · ⚠1" : ""}</span></div>` +
+      `<div style="font-size:10.5px;color:${isConflict ? "#e3776c" : "#e7e2da"}">${isConflict ? "⚠ " : ""}router.go <span style="color:#7fc486">+2</span></div>` +
+      `<div style="font-size:10.5px;color:#a8a096">gate.go <span style="color:#7fc486">+1</span></div>`;
+
+    side.querySelectorAll(".tui-agent-row").forEach(row => {
+      row.addEventListener("click", () => {
+        focusIdx = Number(row.dataset.idx);
+        syncAgentButtons();
+        renderTUI();
+      });
+    });
+
+    const winLeft = document.getElementById("tuiWinLeft");
+    winLeft.innerHTML = `<strong style="color:${a.color}">${a.tag}</strong> ${a.file} [+]` +
+      (isConflict && a.file === "router.go" ? ` <strong style="color:#e3776c">⚠ A1,A2</strong>` : "");
+    document.getElementById("tuiWinRight").textContent = a.state;
+    document.getElementById("tuiWinRight").style.color = a.color;
+
+    document.getElementById("tuiCode").innerHTML = a.lines.map(l => {
+      const cls = l.t === "+" ? " add" : l.t === "-" ? " del" : "";
+      const bar = l.t === " " ? " " : "▎";
+      return `<div class="tui-line${cls}"><span class="ln">${l.n}</span><span class="bar">${bar}</span><span>${l.txt}</span></div>`;
+    }).join("");
+
+    const tBadge = isRO ? "T3" : "T" + a.tier;
+    let rightPills = "";
+    if (isVoice) rightPills += `<span class="tui-pill rec">● REC</span> `;
+    if (isConflict) rightPills += `<span class="tui-pill conflict">⚠ 1 conflict</span> `;
+    if (isRO) rightPills += `<span class="tui-pill ro">READ-ONLY</span> `;
+    rightPills += `<span style="color:#8c847a">auto · follow</span>`;
+
+    document.getElementById("tuiStatus").innerHTML =
+      `<div><span class="tui-pill ${gatePending ? "confirm" : "follow"}">${gatePending ? "CONFIRM" : "FOLLOW"}</span> ` +
+      `<span style="color:${a.color};margin-left:6px">${a.tag} ${a.name} ${tBadge}</span></div><div>${rightPills}</div>`;
+
+    const hint = isRO
+      ? "read-only · ? keys"
+      : (a.tier === 3 ? `${a.tag} ${a.name} (no control)` : `next → ${a.tag} ${a.name} (${tBadge}) · i instruct · v voice`);
+    document.getElementById("tuiMsgbar").innerHTML =
+      `<span class="${flashMsg.cls}">${flashMsg.text}</span><span class="hint">${hint}</span>`;
+  }
+
+  function syncAgentButtons() {
+    document.querySelectorAll("#demoAgentPicker .agent-btn").forEach(b => {
+      b.classList.toggle("active", Number(b.dataset.agent) === focusIdx);
+    });
+  }
+
+  function closeGate(msg, cls) {
+    if (gateTimer) { clearInterval(gateTimer); gateTimer = null; }
+    gatePending = null;
+    document.getElementById("tuiGate").classList.remove("open");
+    if (msg) flashMsg = { text: msg, cls: cls || "" };
+    renderTUI();
+  }
+
+  function openGate(target, text, matched) {
+    if (gateTimer) clearInterval(gateTimer);
+    gatePending = { target, text };
+    gateSecs = 5;
+    document.getElementById("gateTitle").textContent = `SAFETY GATE · CONFIRM (${gateSecs}s)`;
+    document.getElementById("gateMeta").textContent = `Target: ${target.tag} ${target.name} · matched: ${matched.join(", ")}`;
+    document.getElementById("gateText").textContent = text;
+    document.getElementById("tuiGate").classList.add("open");
+    renderTUI();
+    gateTimer = setInterval(() => {
+      gateSecs--;
+      if (gateSecs <= 0) {
+        closeGate("cancelled (countdown expired) · not sent", "");
+      } else {
+        document.getElementById("gateTitle").textContent = `SAFETY GATE · CONFIRM (${gateSecs}s)`;
+      }
+    }, 1000);
+  }
+
+  function submitDemo(raw) {
+    const text = raw.trim();
+    if (!text) return;
+    if (scenario === "readonly") {
+      flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
+      renderTUI();
+      return;
+    }
+    const lower = text.toLowerCase();
+    if (lower === "stop all") {
+      flashMsg = { text: "interrupted 2 controllable agents (A1, A2)", cls: "msg-alert" };
+      renderTUI();
+      return;
+    }
+    let target = demoAgents[focusIdx];
+    let body = text;
+    const tagMatch = text.match(/^(A[1-3])\s*[,:]?\s*(.*)$/i);
+    if (tagMatch) {
+      const idx = Number(tagMatch[1][1]) - 1;
+      target = demoAgents[idx];
+      body = tagMatch[2] || text;
+    }
+    if (target.tier === 3) {
+      flashMsg = { text: `${target.tag} ${target.name} is watch-only (no control)`, cls: "msg-alert" };
+      renderTUI();
+      return;
+    }
+    const hits = gateKeywords.filter(kw => body.toLowerCase().includes(kw));
+    if (hits.length > 0) {
+      openGate(target, body, hits);
+      return;
+    }
+    flashMsg = { text: `sent to ${target.tag} ${target.name} (T${target.tier}): "${body}"`, cls: "msg-ok" };
+    renderTUI();
+  }
+
+  document.querySelectorAll("#demoAgentPicker .agent-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      focusIdx = Number(btn.dataset.agent);
+      syncAgentButtons();
+      renderTUI();
+    });
+  });
+
+  document.querySelectorAll("#demoScenarios .sc-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      scenario = btn.dataset.sc;
+      document.querySelectorAll("#demoScenarios .sc-btn").forEach(b => b.classList.toggle("active", b === btn));
+      if (scenario === "conflict") flashMsg = { text: "⚠ conflict: router.go touched by A1, A2", cls: "msg-alert" };
+      else if (scenario === "worktrees") flashMsg = { text: "worktrees active · isolated branches shown in sidebar", cls: "msg-ok" };
+      else if (scenario === "voice") flashMsg = { text: "● REC · press v to stop and transcribe · esc to cancel", cls: "msg-alert" };
+      else if (scenario === "readonly") flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
+      else flashMsg = { text: "project · 3 agents on main · ? for keys", cls: "" };
+      renderTUI();
+    });
+  });
+
+  document.getElementById("demoForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const inp = document.getElementById("demoInput");
+    submitDemo(inp.value);
+    inp.value = "";
+  });
+
+  document.querySelectorAll(".demo-quick [data-sample]").forEach(b => {
+    b.addEventListener("click", () => submitDemo(b.dataset.sample));
+  });
+
+  document.getElementById("demoEscBtn").addEventListener("click", () => {
+    if (scenario === "readonly") {
+      flashMsg = { text: "read-only mode · control and microphone are disabled", cls: "" };
+      renderTUI();
+      return;
+    }
+    closeGate("EMERGENCY STOP · interrupted 2 agents (A1, A2)", "msg-alert");
+  });
+
+  document.getElementById("gateCancel").addEventListener("click", () => closeGate("cancelled · not sent", ""));
+  document.getElementById("gateConfirm").addEventListener("click", () => {
+    if (!gatePending) return;
+    const { target, text } = gatePending;
+    closeGate(`confirmed & sent to ${target.tag} ${target.name}: "${text}"`, "msg-ok");
+  });
+
+  renderTUI();
+})();
+</script>
+</body>
+</html>

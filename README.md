@@ -1,3 +1,11 @@
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo/logo-full.svg">
+    <img src="assets/logo/logo-full.svg" alt="Head &amp; Shoulder" height="56">
+  </picture>
+</p>
+
 # head_and_shoulder
 
 Watch any coding agent work and talk to it in real time. A cross-platform, pure-Go (`CGO_ENABLED=0`) terminal UI for Claude Code, Codex, Gemini CLI, opencode, omp, and any other CLI coding agent — with live diffs, text and local-Whisper voice control, a safety gate for destructive instructions, and double-`Esc` emergency stop.
