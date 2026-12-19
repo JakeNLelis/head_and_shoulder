@@ -51,6 +51,16 @@ type GateConfig struct {
 	Keywords  *[]string
 }
 
+// VoiceConfig holds optional settings from the [voice] table in config.toml.
+type VoiceConfig struct {
+	STTURL      *string
+	Model       *string
+	Language    *string
+	Device      *string
+	AllowRemote *bool
+	APIKeyEnv   *string
+}
+
 // Config is the content of the config file. The settings before the first
 // table are the defaults of the flags. A nil pointer is a setting that the
 // file does not set.
@@ -59,6 +69,7 @@ type Config struct {
 	Keys   []Binding
 	Agents map[string]AgentProfile
 	Gate   GateConfig
+	Voice  VoiceConfig
 
 	Since    *time.Duration
 	All      *bool
@@ -135,7 +146,7 @@ func Parse(b []byte) (Config, error) {
 			table = strings.TrimSpace(s[1:end])
 			agentName = ""
 			switch {
-			case table == "keys", table == "gate":
+			case table == "keys", table == "gate", table == "voice":
 			case strings.HasPrefix(table, "agents."):
 				an := strings.TrimSpace(strings.TrimPrefix(table, "agents."))
 				if !bareKey.MatchString(an) {
@@ -149,7 +160,7 @@ func Parse(b []byte) (Config, error) {
 					c.Agents[agentName] = AgentProfile{Name: agentName, Line: n}
 				}
 			default:
-				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], and [agents.<name>]", n, table)
+				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], [voice], and [agents.<name>]", n, table)
 			}
 			continue
 		}
@@ -173,6 +184,12 @@ func Parse(b []byte) (Config, error) {
 		}
 		if table == "gate" {
 			if err := c.Gate.set(name, rest); err != nil {
+				return c, fmt.Errorf("line %d: %s", n, err)
+			}
+			continue
+		}
+		if table == "voice" {
+			if err := c.Voice.set(name, rest); err != nil {
 				return c, fmt.Errorf("line %d: %s", n, err)
 			}
 			continue
@@ -339,6 +356,45 @@ func (g *GateConfig) set(name, raw string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown gate setting %q. The settings are %s", name, strings.Join(gateSettings, ", "))
+}
+
+var voiceSettings = []string{"stt_url", "model", "language", "device", "allow_remote", "api_key_env"}
+
+func (v *VoiceConfig) set(name, raw string) error {
+	setStr := func(dst **string) error {
+		if raw == "" {
+			return fmt.Errorf("%s: the value is missing", name)
+		}
+		val, rest, err := str(raw)
+		if err != nil {
+			return fmt.Errorf("%s: %v", name, err)
+		}
+		if !isComment(rest) {
+			return fmt.Errorf("%s: there is text after the value", name)
+		}
+		*dst = &val
+		return nil
+	}
+	switch name {
+	case "stt_url":
+		return setStr(&v.STTURL)
+	case "model":
+		return setStr(&v.Model)
+	case "language":
+		return setStr(&v.Language)
+	case "device":
+		return setStr(&v.Device)
+	case "api_key_env":
+		return setStr(&v.APIKeyEnv)
+	case "allow_remote":
+		b, rest, ok := boolean(raw)
+		if !ok || !isComment(rest) {
+			return fmt.Errorf("allow_remote: write true or false")
+		}
+		v.AllowRemote = &b
+		return nil
+	}
+	return fmt.Errorf("unknown voice setting %q. The settings are %s", name, strings.Join(voiceSettings, ", "))
 }
 
 // boolean reads true or false at the start of s and returns the rest of s.

@@ -129,6 +129,12 @@ func runCmd(args []string) {
 		os.Exit(2)
 	}
 
+	rec, stt, err := buildVoice(cfg, false)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		os.Exit(2)
+	}
+
 	r := repo.Open(dir)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -147,6 +153,7 @@ func runCmd(args []string) {
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
 		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg),
+		Recorder: rec, STT: stt,
 	})
 	p := tea.NewProgram(m)
 

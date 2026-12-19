@@ -16,6 +16,7 @@ import (
 	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
 	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
 	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
+	"github.com/JakeNLelis/head_and_shoulder/internal/voice"
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
@@ -26,11 +27,13 @@ type Options struct {
 	All        bool // start with the agents of all projects
 	HideDone   bool // start with the agents that are done hidden
 	Since      time.Duration
-	Keys       *Keymap        // nil for the default keys
-	Editor     string         // the command that opens a file, such as "nvim"
-	Controller *agent.Manager // nil for watch-only mode
-	Gate       *gate.Gate     // nil for default safety gate
-	ReadOnly   bool           // disable all control and microphone
+	Keys       *Keymap           // nil for the default keys
+	Editor     string            // the command that opens a file, such as "nvim"
+	Controller *agent.Manager    // nil for watch-only mode
+	Gate       *gate.Gate        // nil for default safety gate
+	ReadOnly   bool              // disable all control and microphone
+	Recorder   voice.Recorder    // nil to disable voice capture
+	STT        voice.Transcriber // nil to disable voice transcription
 }
 
 // Model is the Bubble Tea model of the TUI.
@@ -50,12 +53,17 @@ type Model struct {
 	now      time.Time
 	clock    func() time.Time
 
-	inputMode   bool
-	inputBuf    []rune
-	inputCur    int
-	pendingGate *pendingGate
-	gateID      int
-	lastEsc     time.Time
+	inputMode    bool
+	inputBuf     []rune
+	inputCur     int
+	pendingGate  *pendingGate
+	gateID       int
+	lastEsc      time.Time
+	recorder     voice.Recorder
+	stt          voice.Transcriber
+	recording    bool
+	transcribing bool
+	remoteWarned bool
 
 	rawSnap watch.Snapshot // last snapshot from watcher before controlled agents are merged
 	full    watch.Snapshot // the last snapshot with controlled agents merged
@@ -191,11 +199,16 @@ func New(r *repo.Repo, w *watch.Watcher, opt Options) *Model {
 		g = gate.New(nil, 0)
 	}
 	ctrl := opt.Controller
+	rec := opt.Recorder
+	stt := opt.STT
 	if opt.ReadOnly {
 		ctrl = nil
+		rec = nil
+		stt = nil
 	}
 	return &Model{
-		opt: opt, repo: r, watcher: w, ctrl: ctrl, gate: g, readOnly: opt.ReadOnly, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
+		opt: opt, repo: r, watcher: w, ctrl: ctrl, gate: g, readOnly: opt.ReadOnly,
+		recorder: rec, stt: stt, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
 		follow: true, auto: true, all: opt.All, hideDone: opt.HideDone, splits: opt.Splits, inline: !opt.Signs,
 		ftop: map[string]ftop{}, sweeps: map[string]*sweep{}, lastRead: map[string]string{},
 		edits: map[string][2]int{}, rows: map[string]*rowCache{}, hl: map[string]*highlighted{},
@@ -272,6 +285,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.key(msg.String())
 	case gateTickMsg:
 		return m, m.handleGateTick(int(msg))
+	case voiceResultMsg:
+		return m, m.handleVoiceResult(msg)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			for i := len(m.zones) - 1; i >= 0; i-- {
@@ -1288,11 +1303,17 @@ func (m *Model) flashNote(text string, c Color) tea.Cmd {
 // m.pending for the next key.
 func (m *Model) key(k string) tea.Cmd {
 	if k == "ctrl+c" {
+		m.cancelRecording()
 		return tea.Quit
 	}
 	if k == "esc" {
 		if cmd, stopped := m.checkEmergencyEsc(); stopped {
+			m.cancelRecording()
 			return cmd
+		}
+		if m.recording {
+			m.cancelRecording()
+			return m.flashNote("recording cancelled", m.theme.Dim())
 		}
 	}
 	if m.help {
@@ -1394,9 +1415,12 @@ func (m *Model) do(a action) tea.Cmd {
 		return m.openInput()
 	case actInterrupt:
 		return m.interruptFocused()
+	case actVoice:
+		return m.toggleVoice()
 	case actHelp:
 		m.help = true
 	case actQuit:
+		m.cancelRecording()
 		return tea.Quit
 	}
 	return nil

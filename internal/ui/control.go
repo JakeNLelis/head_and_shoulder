@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"math"
 	"strconv"
@@ -18,6 +19,11 @@ import (
 const escStopWindow = time.Second
 
 type gateTickMsg int
+
+type voiceResultMsg struct {
+	text string
+	err  error
+}
 
 // pendingGate holds a gated instruction or voice approval waiting for explicit
 // user confirmation before its countdown expires.
@@ -457,6 +463,68 @@ func (m *Model) approveFocused(yes bool) tea.Cmd {
 		verb = "approved"
 	}
 	return m.flashNote(verb+" "+ctrl.ID()+" "+ctrl.Name(), m.color(fi))
+}
+
+func (m *Model) toggleVoice() tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
+	if m.recorder == nil || m.stt == nil {
+		return m.flashNote("voice not configured · run 'head_and_shoulder devices' to set up your microphone", m.theme.Dim())
+	}
+	if m.transcribing {
+		return m.flashNote("still transcribing previous recording…", m.theme.Dim())
+	}
+	if !m.recording {
+		if err := m.recorder.Start(context.Background()); err != nil {
+			return m.flashNote(err.Error(), m.theme.Del())
+		}
+		m.recording = true
+		if m.stt.IsRemote() && !m.remoteWarned {
+			m.remoteWarned = true
+			return m.flashNote("● REC · notice: audio will be sent to remote STT host "+m.stt.RemoteHost(), m.theme.Del())
+		}
+		vk := m.keys.first(actVoice)
+		if vk == "" {
+			vk = "v"
+		}
+		return m.flashNote("● REC · press "+vk+" to stop and transcribe · esc to cancel", m.theme.Del())
+	}
+
+	m.recording = false
+	m.transcribing = true
+	rec := m.recorder
+	stt := m.stt
+	transcribeCmd := func() tea.Msg {
+		wav, err := rec.Stop()
+		if err != nil {
+			return voiceResultMsg{err: err}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		text, err := stt.Transcribe(ctx, wav)
+		return voiceResultMsg{text: text, err: err}
+	}
+	return tea.Batch(m.flashNote("transcribing…", m.theme.Key()), transcribeCmd)
+}
+
+func (m *Model) cancelRecording() {
+	if m.recording && m.recorder != nil {
+		m.recorder.Cancel()
+	}
+	m.recording = false
+}
+
+func (m *Model) handleVoiceResult(msg voiceResultMsg) tea.Cmd {
+	m.transcribing = false
+	if msg.err != nil {
+		return m.flashNote(msg.err.Error(), m.theme.Del())
+	}
+	text := strings.TrimSpace(msg.text)
+	if text == "" {
+		return m.flashNote("no speech detected", m.theme.Dim())
+	}
+	return m.SubmitInput(text, true)
 }
 
 func (m *Model) drawInputBar(c *Canvas, y int) {

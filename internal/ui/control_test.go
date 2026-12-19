@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -269,6 +270,90 @@ func TestTierBadgesAndReadOnlyMode(t *testing.T) {
 	if ro.inputMode || len(t1.sent) != 0 || t1.interrupted != 0 || len(t2.sent) != 0 || t2.interrupted != 0 {
 		t.Fatalf("read-only mode allowed control: inputMode=%v t1=(%v,%d) t2=(%v,%d)",
 			ro.inputMode, t1.sent, t1.interrupted, t2.sent, t2.interrupted)
+	}
+}
+
+type fakeRecorder struct {
+	started   int
+	stopped   int
+	cancelled int
+	recording bool
+	wav       []byte
+}
+
+func (r *fakeRecorder) Start(context.Context) error { r.started++; r.recording = true; return nil }
+func (r *fakeRecorder) Stop() ([]byte, error)       { r.stopped++; r.recording = false; return r.wav, nil }
+func (r *fakeRecorder) Cancel()                     { r.cancelled++; r.recording = false }
+func (r *fakeRecorder) Recording() bool             { return r.recording }
+
+type fakeSTT struct {
+	text   string
+	remote bool
+	host   string
+}
+
+func (s *fakeSTT) Transcribe(context.Context, []byte) (string, error) { return s.text, nil }
+func (s *fakeSTT) IsRemote() bool                                     { return s.remote }
+func (s *fakeSTT) RemoteHost() string                                 { return s.host }
+
+func TestVoiceToggleRecordingAndReadOnlyBlocksMic(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	a1 := &fakeControlled{key: "pty:alpha:1", name: "alpha", parser: "none", dir: dir, started: now, running: true}
+	mgr := agent.NewManager()
+	mgr.Add(a1)
+
+	rec := &fakeRecorder{wav: []byte("RIFFWAVE")}
+	stt := &fakeSTT{text: "add voice tests", remote: true, host: "stt.example.com"}
+
+	m := New(repo.Open(dir), nil, Options{Since: time.Hour, Controller: mgr, Recorder: rec, STT: stt})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m.Update(Snapshot(watch.Snapshot{}))
+
+	// First 'v' starts recording and shows one-time remote audio notice + ● REC badge.
+	m.key("v")
+	if !m.recording || rec.started != 1 {
+		t.Fatalf("first v did not start recording: recording=%v started=%d", m.recording, rec.started)
+	}
+	if m.flash == nil || !strings.Contains(m.flash.text, "remote STT host stt.example.com") {
+		t.Fatalf("expected one-time remote warning, got %+v", m.flash)
+	}
+	frame := sgrRe.ReplaceAllString(checkFrame(t, m, 160, 40, "voice-rec"), "")
+	if !strings.Contains(frame, "● REC") {
+		t.Fatalf("recording frame missing ● REC badge:\n%s", frame)
+	}
+
+	// Second 'v' stops recording, transcribes, and delivers transcript to agent.
+	cmd := m.key("v")
+	if m.recording || !m.transcribing || cmd == nil {
+		t.Fatalf("second v state: recording=%v transcribing=%v cmd=%v", m.recording, m.transcribing, cmd != nil)
+	}
+	// Execute the returned batch/transcribe command to produce voiceResultMsg.
+	var vmsg voiceResultMsg
+	got := cmd()
+	if batch, ok := got.(tea.BatchMsg); ok {
+		for _, fn := range batch {
+			if msg := fn(); msg != nil {
+				if vm, ok := msg.(voiceResultMsg); ok {
+					vmsg = vm
+				}
+			}
+		}
+	} else if vm, ok := got.(voiceResultMsg); ok {
+		vmsg = vm
+	}
+	m.Update(vmsg)
+	if m.transcribing || len(a1.sent) != 1 || a1.sent[0] != "add voice tests" {
+		t.Fatalf("voice result not sent: transcribing=%v sent=%v", m.transcribing, a1.sent)
+	}
+
+	// Read-only mode must NEVER open the microphone.
+	roRec := &fakeRecorder{wav: []byte("RIFFWAVE")}
+	ro := New(repo.Open(dir), nil, Options{Since: time.Hour, Controller: mgr, Recorder: roRec, STT: stt, ReadOnly: true})
+	ro.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	ro.key("v")
+	if ro.recording || roRec.started != 0 {
+		t.Fatalf("read-only mode opened microphone: recording=%v started=%d", ro.recording, roRec.started)
 	}
 }
 

@@ -226,3 +226,35 @@ keywords = ["delete", "force push", "deploy"]
 		}
 	}
 }
+
+func TestParseVoiceConfig(t *testing.T) {
+	c, err := Parse([]byte(`
+[voice]
+stt_url = "http://127.0.0.1:8178/v1"
+model = "whisper-1"
+language = "en"
+device = "Microphone (USB)"
+allow_remote = true
+api_key_env = "OPENAI_API_KEY"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Voice.STTURL == nil || *c.Voice.STTURL != "http://127.0.0.1:8178/v1" ||
+		c.Voice.Device == nil || *c.Voice.Device != "Microphone (USB)" ||
+		c.Voice.AllowRemote == nil || !*c.Voice.AllowRemote ||
+		c.Voice.APIKeyEnv == nil || *c.Voice.APIKeyEnv != "OPENAI_API_KEY" {
+		t.Fatalf("voice config: %+v", c.Voice)
+	}
+
+	bad := map[string]string{
+		"[voice]\nallow_remote = \"yes\"": "line 2: allow_remote: write true or false",
+		"[voice]\nunknown = \"x\"":        "line 2: unknown voice setting",
+	}
+	for in, want := range bad {
+		_, err := Parse([]byte(in))
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("%q: got %v, want prefix %q", in, err, want)
+		}
+	}
+}

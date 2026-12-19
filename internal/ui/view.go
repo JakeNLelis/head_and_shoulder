@@ -1319,6 +1319,11 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 	if lang != "" {
 		seg(lang, Style{FG: t.Dim()})
 	}
+	if m.recording {
+		seg("● REC", Style{FG: t.Del(), Reverse: true, Bold: true})
+	} else if m.transcribing {
+		seg("STT…", Style{FG: t.Key(), BG: t.Seg()})
+	}
 	if m.readOnly {
 		seg("READ-ONLY", Style{FG: t.Dim(), BG: t.Seg()})
 	}
@@ -1386,6 +1391,11 @@ func (m *Model) drawMsg(c *Canvas, y int) {
 		}
 		if k := m.keys.first(actInput); k != "" {
 			hints = append(hints, k+" instruct")
+		}
+		if m.recorder != nil {
+			if k := m.keys.first(actVoice); k != "" {
+				hints = append(hints, k+" voice")
+			}
 		}
 		if k := m.keys.first(actInterrupt); k != "" {
 			hints = append(hints, k+" interrupt")

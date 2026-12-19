@@ -34,6 +34,9 @@ func main() {
 		case "run":
 			runCmd(os.Args[2:])
 			return
+		case "devices":
+			devicesCmd()
+			return
 		}
 	}
 	since := flag.Duration("since", time.Hour, "show sessions with activity in this period")
@@ -46,6 +49,7 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder [flags] [dir]")
 		fmt.Fprintln(os.Stderr, "       head_and_shoulder run [--profile NAME] [flags] -- <command...>")
+		fmt.Fprintln(os.Stderr, "       head_and_shoulder devices")
 		fmt.Fprintln(os.Stderr, "       head_and_shoulder status [flags] [dir]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Watch and instruct coding agents working in dir, or in the current directory.")
@@ -85,11 +89,18 @@ func main() {
 		os.Exit(2)
 	}
 
+	rec, stt, err := buildVoice(cfg, *readOnly)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		os.Exit(2)
+	}
+
 	r := repo.Open(dir)
 	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
 		Keys: keys, Editor: editor(cfg), Gate: buildGate(cfg), ReadOnly: *readOnly,
+		Recorder: rec, STT: stt,
 	})
 	p := tea.NewProgram(m)
 

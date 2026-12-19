@@ -42,6 +42,7 @@ const (
 	actReload
 	actInput
 	actInterrupt
+	actVoice
 	actHelp
 	actQuit
 )
@@ -80,6 +81,7 @@ var actions = []struct {
 	{actReload, "reload", []string{"R"}},
 	{actInput, "input", []string{"i"}},
 	{actInterrupt, "interrupt", []string{"I"}},
+	{actVoice, "voice", []string{"v"}},
 	{actHelp, "help", []string{"?"}},
 	{actQuit, "quit", []string{"q"}},
 }
@@ -312,6 +314,7 @@ var helpRows = []struct {
 	{[]action{actReload}, "read all sessions again"},
 	{[]action{actInput}, "type an instruction to the focused agent"},
 	{[]action{actInterrupt}, "interrupt the focused agent"},
+	{[]action{actVoice}, "toggle voice recording (start / stop)"},
 	{[]action{actQuit}, "quit"},
 }
 
