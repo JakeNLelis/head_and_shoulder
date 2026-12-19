@@ -244,5 +244,8 @@ func (s *stubControlled) LogParser() string       { return s.parser }
 func (s *stubControlled) Resize(int, int) error   { return nil }
 func (s *stubControlled) Running() bool           { return s.running }
 func (s *stubControlled) Done() <-chan struct{}   { ch := make(chan struct{}); close(ch); return ch }
-func (s *stubControlled) OutputSnapshot() string  { return "" }
-func (s *stubControlled) Close() error            { return nil }
+func (s *stubControlled) OutputSnapshot() string                            { return "" }
+func (s *stubControlled) LastOutputTime() time.Time                         { return time.Time{} }
+func (s *stubControlled) RecordFileChange(string, time.Time, bool)          {}
+func (s *stubControlled) WatchSnapshot(now time.Time) watch.Agent           { return watch.Agent{Key: s.key, Name: s.name, Cwd: s.dir, Started: s.started, Updated: s.started} }
+func (s *stubControlled) Close() error                                      { return nil }

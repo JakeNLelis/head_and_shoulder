@@ -69,6 +69,7 @@ func runCmd(args []string) {
 	signs := fs.Bool("signs", false, "show changes as signs instead of inline deleted lines")
 	all := fs.Bool("all", false, "watch the agents of all projects, not only of dir")
 	hideDone := fs.Bool("hide-done", false, "hide the agents that are done")
+	readOnly := fs.Bool("read-only", false, "disable all agent control and microphone")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder run [--profile NAME] [flags] -- <command...>")
 		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --profile NAME [flags]")
@@ -96,6 +97,11 @@ func runCmd(args []string) {
 	if *listProfiles {
 		printProfiles(profiles)
 		return
+	}
+
+	if *readOnly {
+		fmt.Fprintln(os.Stderr, "head_and_shoulder run: --read-only disables all agent control; run 'head_and_shoulder --read-only' to watch without launching an agent")
+		os.Exit(2)
 	}
 
 	prof, err := resolveRunProfile(profiles, *profileName, cmdArgs)
@@ -134,6 +140,7 @@ func runCmd(args []string) {
 	}
 	mgr := agent.NewManager()
 	mgr.Add(ptyAgent)
+	_ = mgr.StartFileWatch(r.Root)
 	defer mgr.CloseAll()
 
 	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})

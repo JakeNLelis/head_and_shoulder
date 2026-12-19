@@ -7,15 +7,18 @@ import (
 	"time"
 
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
+	"github.com/JakeNLelis/head_and_shoulder/internal/watch/generic"
 )
 
 const matchClockSkew = 5 * time.Second
 
 // Manager tracks agents controlled directly by head_and_shoulder and maps
-// tier-1 PTY-started agents to their watched session logs.
+// tier-1 PTY-started agents to their watched session logs. It can also watch
+// project files on disk to attribute changes to running tier-2 agents.
 type Manager struct {
-	mu     sync.RWMutex
-	agents []Controlled
+	mu      sync.RWMutex
+	agents  []Controlled
+	fsWatch *generic.FSWatcher
 }
 
 // NewManager creates an empty controller manager.
@@ -120,8 +123,66 @@ func (m *Manager) InterruptAll() (int, error) {
 	return n, firstErr
 }
 
-// CloseAll closes every registered controlled agent.
+// StartFileWatch starts a recursive filesystem watcher on root and attributes
+// detected file changes to running tier-2 agents as estimates.
+func (m *Manager) StartFileWatch(root string) error {
+	fw, err := generic.StartFSWatcher(root, func(path string, at time.Time) {
+		m.AttributeFileChange(path, at)
+	})
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	old := m.fsWatch
+	m.fsWatch = fw
+	m.mu.Unlock()
+	if old != nil {
+		_ = old.Close()
+	}
+	return nil
+}
+
+// AttributeFileChange attributes a file change on disk to the most recently
+// active running tier-2 agent working in that directory, marking it as an
+// estimate.
+func (m *Manager) AttributeFileChange(path string, at time.Time) {
+	if path == "" {
+		return
+	}
+	normPath := normDir(path)
+	var best Controlled
+	var bestTime time.Time
+
+	for _, c := range m.All() {
+		if c.Tier() != 2 || !c.Running() {
+			continue
+		}
+		if !sameOrChildDir(normPath, normDir(c.Dir())) {
+			continue
+		}
+		t := c.LastOutputTime()
+		if t.IsZero() {
+			t = c.StartedAt()
+		}
+		if best == nil || t.After(bestTime) {
+			best = c
+			bestTime = t
+		}
+	}
+	if best != nil {
+		best.RecordFileChange(path, at, true)
+	}
+}
+
+// CloseAll closes every registered controlled agent and stops file watching.
 func (m *Manager) CloseAll() {
+	m.mu.Lock()
+	fw := m.fsWatch
+	m.fsWatch = nil
+	m.mu.Unlock()
+	if fw != nil {
+		_ = fw.Close()
+	}
 	for _, c := range m.All() {
 		_ = c.Close()
 	}

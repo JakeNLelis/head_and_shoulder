@@ -47,7 +47,7 @@ func (m *Model) clockNow() time.Time {
 // agents (tier-2 generic agents or freshly launched tier-1 agents) remain
 // visible and controllable in the UI.
 func (m *Model) syncControlled(s watch.Snapshot) watch.Snapshot {
-	if m.ctrl == nil {
+	if m.readOnly || m.ctrl == nil {
 		m.matched = nil
 		return s
 	}
@@ -56,21 +56,42 @@ func (m *Model) syncControlled(s watch.Snapshot) watch.Snapshot {
 	if len(unmatched) == 0 {
 		return s
 	}
+	now := m.clockNow()
 	agents := append([]watch.Agent(nil), s.Agents...)
 	for _, c := range unmatched {
 		m.matched[c.Key()] = c
-		agents = append(agents, watch.Agent{
-			Key:       c.Key(),
-			Source:    c.LogParser(),
-			Name:      c.Name(),
-			Cwd:       c.Dir(),
-			Started:   c.StartedAt(),
-			Updated:   c.StartedAt(),
-			TurnEnded: !c.Running(),
-		})
+		wa := c.WatchSnapshot(now)
+		if wa.Key == "" {
+			wa.Key = c.Key()
+		}
+		if wa.Name == "" {
+			wa.Name = c.Name()
+		}
+		if wa.Cwd == "" {
+			wa.Cwd = c.Dir()
+		}
+		agents = append(agents, wa)
 	}
 	s.Agents = agents
 	return s
+}
+
+// tierOf returns the control/watch tier (1, 2, or 3) for visible agent i.
+func (m *Model) tierOf(i int) int {
+	if m.readOnly {
+		return 3
+	}
+	if c := m.ctrlFor(i); c != nil {
+		if t := c.Tier(); t == 1 || t == 2 {
+			return t
+		}
+	}
+	return 3
+}
+
+// tierBadge returns the short badge ("T1", "T2", or "T3") for visible agent i.
+func (m *Model) tierBadge(i int) string {
+	return "T" + strconv.Itoa(m.tierOf(i))
 }
 
 // syncTags updates each controlled agent's assigned tag ("A1".."A9") after
@@ -105,6 +126,9 @@ func (m *Model) ctrlFor(i int) agent.Controlled {
 }
 
 func (m *Model) openInput() tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
 	if m.ctrl == nil {
 		return m.flashNote("watch-only mode · start an agent with 'head_and_shoulder run -- <cmd>' to send input", m.theme.Dim())
 	}
@@ -117,6 +141,9 @@ func (m *Model) openInput() tea.Cmd {
 // escStopWindow (1 s). If so, it triggers an emergency stop of every
 // controllable agent and reports true.
 func (m *Model) checkEmergencyEsc() (tea.Cmd, bool) {
+	if m.readOnly {
+		return nil, false
+	}
 	now := m.clockNow()
 	if !m.lastEsc.IsZero() && now.Sub(m.lastEsc) <= escStopWindow {
 		m.lastEsc = time.Time{}
@@ -130,6 +157,9 @@ func (m *Model) checkEmergencyEsc() (tea.Cmd, bool) {
 }
 
 func (m *Model) emergencyStop() tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
 	if m.ctrl == nil {
 		return m.flashNote("EMERGENCY STOP · no controllable agents", m.theme.Del())
 	}
@@ -257,6 +287,9 @@ func (m *Model) confirmGate() tea.Cmd {
 // and internal/gate, executing non-gated commands immediately or opening the
 // safety-gate confirmation prompt with countdown.
 func (m *Model) SubmitInput(text string, fromVoice bool) tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
 	focusedID := ""
 	if fi := m.focusIndex(); fi >= 0 {
 		focusedID = m.tag(fi)
@@ -384,6 +417,9 @@ func (m *Model) insertInputRunes(rs []rune) {
 }
 
 func (m *Model) interruptFocused() tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
 	fi := m.focusIndex()
 	ctrl := m.focusedCtrl()
 	if ctrl == nil {
@@ -399,6 +435,9 @@ func (m *Model) interruptFocused() tea.Cmd {
 }
 
 func (m *Model) approveFocused(yes bool) tea.Cmd {
+	if m.readOnly {
+		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
+	}
 	fi := m.focusIndex()
 	ctrl := m.focusedCtrl()
 	if ctrl == nil {

@@ -51,12 +51,12 @@ func (m *Model) refilter() tea.Cmd {
 	if same {
 		return nil
 	}
-	return m.apply(m.full)
+	return m.apply(m.rawSnap)
 }
 
 func (m *Model) toggleHideDone() tea.Cmd {
 	m.hideDone = !m.hideDone
-	cmd := m.apply(m.full)
+	cmd := m.apply(m.rawSnap)
 	text := "showing the agents that are done"
 	if m.hideDone {
 		n := m.hidden()

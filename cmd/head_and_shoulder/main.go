@@ -41,6 +41,7 @@ func main() {
 	signs := flag.Bool("signs", false, "show changes as signs instead of inline deleted lines")
 	all := flag.Bool("all", false, "watch the agents of all projects, not only of dir")
 	hideDone := flag.Bool("hide-done", false, "hide the agents that are done")
+	readOnly := flag.Bool("read-only", false, "disable all agent control and microphone (watch-only mode)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder [flags] [dir]")
@@ -88,7 +89,7 @@ func main() {
 	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg), Gate: buildGate(cfg),
+		Keys: keys, Editor: editor(cfg), Gate: buildGate(cfg), ReadOnly: *readOnly,
 	})
 	p := tea.NewProgram(m)
 

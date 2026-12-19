@@ -82,6 +82,14 @@ type Agent struct {
 	TurnEnded bool
 	Ctx       int // tokens in the context window
 	CtxMax    int
+
+	// Generic is true for tier-2 agents that have no structured session log
+	// parser. Their state is estimated from PTY output idle time and file
+	// changes, and is marked as an estimate in the UI.
+	Generic   bool
+	EstStatus Status
+	EstAct    string
+	EstDetail string
 }
 
 // Task is the one-line description of the work of the agent.
@@ -123,6 +131,18 @@ const (
 // Activity derives the current state of the agent from its events.
 func (a *Agent) Activity(now time.Time) Activity {
 	act := Activity{Cur: a.position()}
+	if a.Generic {
+		act.Status = a.EstStatus
+		act.Act = a.EstAct
+		act.Detail = a.EstDetail
+		if act.Act == "" {
+			act.Act = "working (est.)"
+		}
+		if act.Detail == "" {
+			act.Detail = "output + file changes"
+		}
+		return act
+	}
 	if a.TurnEnded {
 		act.Status, act.Act = Done, "done"
 		act.Detail = a.lastSay()

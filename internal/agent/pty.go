@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
+
+	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
+	"github.com/JakeNLelis/head_and_shoulder/internal/watch/generic"
 )
 
 const (
@@ -40,6 +43,7 @@ type PTYAgent struct {
 	profile   Profile
 	dir       string
 	startedAt time.Time
+	tracker   *generic.Tracker
 
 	ptmx pty.Pty
 	cmd  *pty.Cmd
@@ -106,11 +110,13 @@ func StartPTY(ctx context.Context, profile Profile, opts PTYOptions) (*PTYAgent,
 	}
 
 	seq := ptySeq.Add(1)
+	key := fmt.Sprintf("pty:%s:%d", profile.Name, seq)
 	a := &PTYAgent{
-		key:       fmt.Sprintf("pty:%s:%d", profile.Name, seq),
+		key:       key,
 		profile:   profile,
 		dir:       dir,
 		startedAt: startedAt,
+		tracker:   generic.NewTracker(key, profile.Name, dir, startedAt),
 		ptmx:      ptmx,
 		cmd:       cmd,
 		running:   true,
@@ -138,6 +144,7 @@ func (a *PTYAgent) readLoop() {
 			}
 			cb := a.onOutput
 			a.mu.Unlock()
+			a.tracker.WriteOutput(chunk, time.Now())
 			if cb != nil {
 				cb(chunk)
 			}
@@ -157,6 +164,7 @@ func (a *PTYAgent) waitLoop() {
 	a.exitErr = err
 	a.closed = true
 	a.mu.Unlock()
+	a.tracker.SetRunning(false, time.Now())
 	a.closeOnce.Do(func() {
 		_ = a.ptmx.Close()
 	})
@@ -220,6 +228,23 @@ func (a *PTYAgent) OutputSnapshot() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return string(a.outBuf)
+}
+
+// LastOutputTime returns the timestamp of the last captured PTY output byte.
+func (a *PTYAgent) LastOutputTime() time.Time {
+	return a.tracker.LastOutputTime()
+}
+
+// RecordFileChange attributes a detected project file change to this agent's
+// generic watcher tracker.
+func (a *PTYAgent) RecordFileChange(path string, at time.Time, estimate bool) {
+	a.tracker.RecordFileChange(path, at, estimate)
+}
+
+// WatchSnapshot returns an honest tier-2 watch.Agent snapshot built from raw
+// sanitized PTY output, detected file changes, and idle-time state estimation.
+func (a *PTYAgent) WatchSnapshot(now time.Time) watch.Agent {
+	return a.tracker.Agent(now)
 }
 
 // Send writes text to the PTY using the profile's paste mode and submit bytes.

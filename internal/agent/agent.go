@@ -5,6 +5,8 @@ package agent
 import (
 	"errors"
 	"time"
+
+	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
 var (
@@ -41,5 +43,8 @@ type Controlled interface {
 	Running() bool
 	Done() <-chan struct{}
 	OutputSnapshot() string
+	LastOutputTime() time.Time
+	RecordFileChange(path string, at time.Time, estimate bool)
+	WatchSnapshot(now time.Time) watch.Agent
 	Close() error
 }

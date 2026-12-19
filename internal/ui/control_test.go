@@ -42,6 +42,24 @@ func (f *fakeControlled) Resize(w, h int) error   { f.resized = append(f.resized
 func (f *fakeControlled) Running() bool           { return f.running }
 func (f *fakeControlled) Done() <-chan struct{}   { ch := make(chan struct{}); return ch }
 func (f *fakeControlled) OutputSnapshot() string  { return "" }
+func (f *fakeControlled) LastOutputTime() time.Time { return f.started }
+func (f *fakeControlled) RecordFileChange(string, time.Time, bool) {}
+func (f *fakeControlled) WatchSnapshot(now time.Time) watch.Agent {
+	return watch.Agent{
+		Key:       f.key,
+		Source:    "generic",
+		Name:      f.name,
+		Title:     "output + file changes",
+		Cwd:       f.dir,
+		Started:   f.started,
+		Updated:   f.started,
+		TurnEnded: !f.running,
+		Generic:   f.Tier() == 2,
+		EstStatus: watch.Active,
+		EstAct:    "working (est.)",
+		EstDetail: "output + file changes",
+	}
+}
 func (f *fakeControlled) Close() error            { f.running = false; return nil }
 
 func pressText(m *Model, s string) {
@@ -191,6 +209,66 @@ func TestRouterGateCountdownAndDoubleEsc(t *testing.T) {
 	}
 	if m.flash == nil || !strings.Contains(m.flash.text, "EMERGENCY STOP") {
 		t.Fatalf("emergency stop flash = %+v", m.flash)
+	}
+}
+
+func TestTierBadgesAndReadOnlyMode(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+
+	// Mixed fleet: T1 (parser + control), T2 (generic + control), T3 (watch-only).
+	t1 := &fakeControlled{key: "pty:alpha:1", name: "alpha", parser: "alpha", dir: dir, started: now, running: true}
+	t2 := &fakeControlled{key: "pty:beta:2", name: "beta", parser: "none", dir: dir, started: now.Add(time.Second), running: true}
+	mgr := agent.NewManager()
+	mgr.Add(t1)
+	mgr.Add(t2)
+
+	watched := watch.Snapshot{Agents: []watch.Agent{
+		{Key: "alpha:live", Source: "alpha", Name: "alpha", Cwd: dir, Started: now.Add(500 * time.Millisecond), Updated: now,
+			Events: []watch.Event{{Time: now, Kind: watch.KindYou, Text: "task 1"}}},
+		{Key: "gamma:ext", Source: "gamma", Name: "gamma", Cwd: dir, Started: now.Add(2 * time.Second), Updated: now,
+			Events: []watch.Event{{Time: now, Kind: watch.KindYou, Text: "external task"}}},
+	}}
+
+	m := New(repo.Open(dir), nil, Options{Since: time.Hour, Controller: mgr})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	m.Update(Snapshot(watched))
+
+	frame := sgrRe.ReplaceAllString(checkFrame(t, m, 160, 40, "tier-badges"), "")
+	for _, want := range []string{"T1", "T2", "T3", "working (est.)", "next →"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("frame missing %q:\n%s", want, frame)
+		}
+	}
+
+	// Focus the watch-only T3 agent (gamma) and check "no control" marker.
+	for i := range m.snap.Agents {
+		if m.snap.Agents[i].Name == "gamma" {
+			m.pin(i)
+			break
+		}
+	}
+	frameT3 := sgrRe.ReplaceAllString(checkFrame(t, m, 160, 40, "tier3-no-control"), "")
+	if !strings.Contains(frameT3, "no control") {
+		t.Fatalf("watch-only T3 view missing 'no control' marker:\n%s", frameT3)
+	}
+
+	// Read-only mode disables all control even if a Controller was passed.
+	ro := New(repo.Open(dir), nil, Options{Since: time.Hour, Controller: mgr, ReadOnly: true})
+	ro.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	ro.Update(Snapshot(watched))
+	roFrame := sgrRe.ReplaceAllString(checkFrame(t, ro, 160, 40, "read-only"), "")
+	if !strings.Contains(roFrame, "READ-ONLY") {
+		t.Fatalf("read-only mode missing READ-ONLY indicator:\n%s", roFrame)
+	}
+	ro.key("i")
+	ro.key("I")
+	ro.SubmitInput("A1, hello", false)
+	ro.key("esc")
+	ro.key("esc")
+	if ro.inputMode || len(t1.sent) != 0 || t1.interrupted != 0 || len(t2.sent) != 0 || t2.interrupted != 0 {
+		t.Fatalf("read-only mode allowed control: inputMode=%v t1=(%v,%d) t2=(%v,%d)",
+			ro.inputMode, t1.sent, t1.interrupted, t2.sent, t2.interrupted)
 	}
 }
 

@@ -544,6 +544,13 @@ func (m *Model) drawAgentRow(c *Canvas, x, y, w, i int) {
 	cx := c.text(x+1, y, right, glyph, Style{FG: glyphC}) + 1
 	cx = c.text(cx, y, right, m.tag(i), Style{FG: ac, Bold: true}) + 1
 	cx = c.text(cx, y, right-1, clip(a.Name, right-1-cx), Style{FG: t.FG()}) + 1
+	badgeC := t.Faint()
+	if m.tierOf(i) < 3 {
+		badgeC = t.Key()
+	}
+	if right-1-cx >= 2 {
+		cx = c.text(cx, y, right-1, m.tierBadge(i), Style{FG: badgeC}) + 1
+	}
 	// The task tells apart agents of the same type. An agent in another
 	// project shows the project first.
 	task := a.Task()
@@ -873,8 +880,12 @@ func (m *Model) drawActivity(c *Canvas, x, y, w, h, ai int) {
 	a := &m.snap.Agents[ai]
 	cx = c.text(cx, y, x+w, m.tag(ai), Style{FG: m.color(ai), Bold: true}) + 1
 	name := a.Name + " · " + a.Source
-	if a.Name == a.Source {
+	if a.Name == a.Source || a.Source == "" {
 		name = a.Name
+	}
+	name += " · " + m.tierBadge(ai)
+	if m.tierOf(ai) == 3 {
+		name += " · no control"
 	}
 	c.text(cx, y, x+w-1, clip(name, x+w-1-cx), Style{FG: t.FG()})
 	task := wrap(a.Task(), w-2)
@@ -1308,6 +1319,9 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 	if lang != "" {
 		seg(lang, Style{FG: t.Dim()})
 	}
+	if m.readOnly {
+		seg("READ-ONLY", Style{FG: t.Dim(), BG: t.Seg()})
+	}
 	focus := "auto"
 	if !m.auto {
 		focus = "pinned"
@@ -1331,7 +1345,11 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 	// Left side.
 	lx := c.text(0, y, x, " "+mode+" ", Style{FG: modeC, Reverse: true, Bold: true})
 	if fi >= 0 {
-		a := " " + m.tag(fi) + " " + m.snap.Agents[fi].Name + " "
+		a := " " + m.tag(fi) + " " + m.snap.Agents[fi].Name
+		if m.w >= 90 {
+			a += " " + m.tierBadge(fi)
+		}
+		a += " "
 		lx = c.text(lx, y, x, a, Style{FG: m.color(fi), BG: t.Seg()})
 	}
 	file := "[No Name]"
@@ -1351,8 +1369,21 @@ func (m *Model) drawMsg(c *Canvas, y int) {
 		msg = *m.flash
 	}
 	right := ""
-	if m.ctrl != nil {
+	switch {
+	case m.readOnly:
+		right = "read-only"
+		if k := m.keys.first(actHelp); k != "" {
+			right += " · " + k + " keys"
+		}
+	case m.ctrl != nil:
 		var hints []string
+		if fi := m.focusIndex(); fi >= 0 {
+			if m.focusedCtrl() != nil {
+				hints = append(hints, "next → "+m.tag(fi)+" "+m.snap.Agents[fi].Name+" ("+m.tierBadge(fi)+")")
+			} else {
+				hints = append(hints, m.tag(fi)+" "+m.snap.Agents[fi].Name+" (no control)")
+			}
+		}
 		if k := m.keys.first(actInput); k != "" {
 			hints = append(hints, k+" instruct")
 		}
@@ -1364,8 +1395,10 @@ func (m *Model) drawMsg(c *Canvas, y int) {
 		}
 		right = strings.Join(hints, " · ")
 		m.addZone(0, y, m.w, 1, func() tea.Cmd { return m.openInput() })
-	} else if k := m.keys.first(actHelp); k != "" {
-		right = k + " keys"
+	default:
+		if k := m.keys.first(actHelp); k != "" {
+			right = k + " keys"
+		}
 	}
 	rx := m.w - 1 - width(right)
 	c.text(rx, y, m.w, right, Style{FG: t.Faint()})

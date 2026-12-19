@@ -30,23 +30,25 @@ type Options struct {
 	Editor     string         // the command that opens a file, such as "nvim"
 	Controller *agent.Manager // nil for watch-only mode
 	Gate       *gate.Gate     // nil for default safety gate
+	ReadOnly   bool           // disable all control and microphone
 }
 
 // Model is the Bubble Tea model of the TUI.
 type Model struct {
-	opt     Options
-	repo    *repo.Repo
-	watcher *watch.Watcher
-	ctrl    *agent.Manager
-	gate    *gate.Gate
-	matched map[string]agent.Controlled
-	theme   Theme
-	keys    *Keymap
-	side    [][2]string // the key list of the sidebar
-	helpTab [][2]string // the rows of the help screen
-	w, h    int
-	now     time.Time
-	clock   func() time.Time
+	opt      Options
+	repo     *repo.Repo
+	watcher  *watch.Watcher
+	ctrl     *agent.Manager
+	gate     *gate.Gate
+	readOnly bool
+	matched  map[string]agent.Controlled
+	theme    Theme
+	keys     *Keymap
+	side     [][2]string // the key list of the sidebar
+	helpTab  [][2]string // the rows of the help screen
+	w, h     int
+	now      time.Time
+	clock    func() time.Time
 
 	inputMode   bool
 	inputBuf    []rune
@@ -55,8 +57,9 @@ type Model struct {
 	gateID      int
 	lastEsc     time.Time
 
-	full   watch.Snapshot // the last snapshot of the watcher
-	snap   watch.Snapshot // the agents in view
+	rawSnap watch.Snapshot // last snapshot from watcher before controlled agents are merged
+	full    watch.Snapshot // the last snapshot with controlled agents merged
+	snap    watch.Snapshot // the agents in view
 	acts   []watch.Activity
 	poss   []pos
 	loaded bool
@@ -187,8 +190,12 @@ func New(r *repo.Repo, w *watch.Watcher, opt Options) *Model {
 	if g == nil {
 		g = gate.New(nil, 0)
 	}
+	ctrl := opt.Controller
+	if opt.ReadOnly {
+		ctrl = nil
+	}
 	return &Model{
-		opt: opt, repo: r, watcher: w, ctrl: opt.Controller, gate: g, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
+		opt: opt, repo: r, watcher: w, ctrl: ctrl, gate: g, readOnly: opt.ReadOnly, keys: keys, side: keys.sidebar(), helpTab: keys.help(),
 		follow: true, auto: true, all: opt.All, hideDone: opt.HideDone, splits: opt.Splits, inline: !opt.Signs,
 		ftop: map[string]ftop{}, sweeps: map[string]*sweep{}, lastRead: map[string]string{},
 		edits: map[string][2]int{}, rows: map[string]*rowCache{}, hl: map[string]*highlighted{},
@@ -293,9 +300,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case repoAgain:
 		return m, m.refreshRepo()
 	case tickMsg:
-		// A jump that waited for the dwell time, or a focused agent that
-		// finished, moves the focus here.
-		cmd := m.refilter()
+		// Refresh tier-2 generic agent output/file changes and idle state,
+		// then advance dwell jumps and hide-done filtering.
+		var cmd tea.Cmd
+		if m.ctrl != nil && !m.readOnly {
+			cmd = m.apply(m.rawSnap)
+		} else {
+			cmd = m.refilter()
+		}
 		m.prepare()
 		m.noteWaiting(false)
 		m.autoStep()
@@ -334,6 +346,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // apply takes a new snapshot from the watcher.
 func (m *Model) apply(s watch.Snapshot) tea.Cmd {
+	m.rawSnap = s
 	s = m.syncControlled(s)
 	m.full = s
 	m.number(s)
@@ -802,7 +815,7 @@ func (m *Model) pinTag(n int) tea.Cmd {
 	for _, a := range m.full.Agents {
 		if m.nums[a.Key] == n {
 			m.focusKey = a.Key
-			cmd := m.apply(m.full)
+			cmd := m.apply(m.rawSnap)
 			return tea.Batch(cmd, m.pin(m.byNum(n)))
 		}
 	}
