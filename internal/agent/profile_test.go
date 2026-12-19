@@ -32,6 +32,9 @@ func TestGenericProfile(t *testing.T) {
 	if p.Name != "aider" {
 		t.Fatalf("name = %q, want aider", p.Name)
 	}
+	if pUnix := GenericProfile("/usr/local/bin/goose", nil); pUnix.Name != "goose" {
+		t.Fatalf("unix name = %q, want goose", pUnix.Name)
+	}
 	if p.Tier() != 2 {
 		t.Fatalf("tier = %d, want 2", p.Tier())
 	}

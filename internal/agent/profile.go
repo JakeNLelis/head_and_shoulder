@@ -108,15 +108,18 @@ func GenericProfile(command string, args []string) Profile {
 }
 
 func commandName(cmd string) string {
-	base := filepath.Base(strings.TrimSpace(cmd))
-	if base == "." || base == string(filepath.Separator) || base == "" {
+	s := strings.TrimRight(strings.TrimSpace(cmd), `/\`)
+	if i := strings.LastIndexAny(s, `/\`); i >= 0 {
+		s = s[i+1:]
+	}
+	if s == "." || s == "" {
 		return ""
 	}
-	ext := filepath.Ext(base)
+	ext := filepath.Ext(s)
 	if strings.EqualFold(ext, ".exe") || strings.EqualFold(ext, ".cmd") || strings.EqualFold(ext, ".bat") {
-		base = strings.TrimSuffix(base, ext)
+		s = strings.TrimSuffix(s, ext)
 	}
-	return base
+	return s
 }
 
 // DefaultProfiles returns the built-in default profiles for the agents whose
