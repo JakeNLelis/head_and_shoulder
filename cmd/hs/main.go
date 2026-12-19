@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"runtime/debug"
 	"strings"
 	"time"
 
@@ -19,12 +18,15 @@ import (
 	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
 	"github.com/JakeNLelis/head_and_shoulder/internal/share"
 	"github.com/JakeNLelis/head_and_shoulder/internal/ui"
+	"github.com/JakeNLelis/head_and_shoulder/internal/update"
 )
 
-// version is set at build time with -ldflags "-X main.version=v0.1.1".
+// version is set at build time with -ldflags "-X main.version=v0.1.2".
 var version = "dev"
 
 func main() {
+	update.CleanupOldBinary()
+
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "run":
@@ -32,6 +34,9 @@ func main() {
 			return
 		case "devices":
 			devicesCmd()
+			return
+		case "update":
+			updateCmd(os.Args[2:])
 			return
 		}
 	}
@@ -49,6 +54,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "       hs run [--profile NAME] [flags] -- <command...>")
 		fmt.Fprintln(os.Stderr, "       hs run --list")
 		fmt.Fprintln(os.Stderr, "       hs devices")
+		fmt.Fprintln(os.Stderr, "       hs update [--check] [--force] [--tag vX.Y.Z]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Share an isolated terminal or browser session (Unix socket + SSH forward,")
 		fmt.Fprintln(os.Stderr, "localhost, LAN, Tailscale, or Tailcat) and instruct any coding agent by text or voice.")
@@ -61,10 +67,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "(devel)" && info.Main.Version != "" {
-			version = info.Main.Version
-		}
-		fmt.Println("hs", version)
+		fmt.Println("hs", resolvedVersion())
 		return
 	}
 

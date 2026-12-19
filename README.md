@@ -77,6 +77,14 @@ Download the latest prebuilt binary (`hs` / `hs.exe`) and `checksums.txt` from [
 go install github.com/JakeNLelis/head_and_shoulder/cmd/hs@latest
 ```
 
+### Update `hs` in place
+Once installed, update directly from GitHub Releases (SHA-256 verified against `checksums.txt`, atomic replacement on Linux, macOS, and Windows):
+```bash
+hs update            # download, verify SHA-256, and replace the running hs binary
+hs update --check    # check if a newer release exists without installing
+hs update --tag v0.1.2
+```
+
 ### Build from source
 ```bash
 git clone https://github.com/JakeNLelis/head_and_shoulder.git
@@ -114,6 +122,10 @@ hs run --list
 
 # 7. List audio input devices for voice setup (especially Windows DirectShow)
 hs devices
+
+# 8. Check for or install the latest verified hs release
+hs update --check
+hs update
 ```
 
 ### Consent-Gated Agent Auto-Install (`[y/N]`)
@@ -243,7 +255,8 @@ Remote STT URLs are rejected unless you explicitly set `allow_remote = true` und
 
 | Capability | Linux (`amd64`/`arm64`) | macOS (`amd64`/`arm64`) | Windows (`amd64`) | Verification Notes |
 |---|---|---|---|---|
-| `go vet`, `go test`, 5-target `CGO_ENABLED=0` build | **Verified** (CI) | **Verified** (CI) | **Verified** (local Win 11 + CI) | All 8 Go packages green; zero agent names in core packages enforced in CI |
+| `go vet`, `go test`, 5-target `CGO_ENABLED=0` build | **Verified** (CI) | **Verified** (CI) | **Verified** (local Win 11 + CI) | All 9 Go packages green; zero agent names in core packages enforced in CI |
+| Self-Update (`hs update`, SHA-256 verified) | **Verified** (CI) | **Verified** (CI) | **Verified** (local + CI) | Tested with `.tar.gz` + Windows `.zip`, checksum mismatch rejection, and atomic replacement against fake release server |
 | Isolated HTTP Server + Live `403` Read-Only + Audit Feed | **Verified** (CI) | **Verified** (CI) | **Verified** (local + CI) | Tested over Unix socket & localhost with constant-time Bearer auth |
 | Unix Socket + `ssh -N -R` / Localhost / LAN / Tailscale | **Verified** (Unix + localhost) | **Verified** (Unix + localhost) | **Verified** (Unix + localhost) | Live Tailscale daemon not installed on CI host |
 | Tailcat Transport (`--via tailcat`, `--key=new`) | **Unit-tested** | **Unit-tested** | **Unit-tested** | Verified flags/output against `tailscale/tailcat` source; tested via mock runner + parser (live DERP relay unverified) |

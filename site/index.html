@@ -1199,7 +1199,7 @@ footer {
 
         <div class="cta-row">
           <a class="btn-primary" href="#quickstart">Quickstart →</a>
-          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.1)</a>
+          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.2)</a>
           <a class="btn-secondary" href="#demo">Try Interactive Demo</a>
           <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a>
         </div>
@@ -1364,6 +1364,7 @@ TUI (live AI audit feed + [r] kill-switch) ◀── internal/share HTTP API ─
         <div class="tabs" data-tabs="install">
           <div class="tab-bar" role="tablist">
             <button class="tab-btn active" data-tab="go-install">go install</button>
+            <button class="tab-btn" data-tab="self-update">hs update</button>
             <button class="tab-btn" data-tab="source">Build from source</button>
             <button class="tab-btn" data-tab="releases">Release binaries</button>
           </div>
@@ -1371,6 +1372,14 @@ TUI (live AI audit feed + [r] kill-switch) ◀── internal/share HTTP API ─
             <div class="code-wrap">
               <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
               <pre><code>go install github.com/JakeNLelis/head_and_shoulder/cmd/hs@latest</code></pre>
+            </div>
+          </div>
+          <div class="tab-panel" data-panel="self-update">
+            <div class="code-wrap">
+              <div class="code-hdr"><span>SHA-256 verified self-update from GitHub Releases</span><button class="copy-btn" data-copy>Copy</button></div>
+              <pre><code>hs update              # download, verify checksums.txt, and replace hs in place
+hs update --check      # check for newer releases without modifying the binary
+hs update --tag v0.1.2 # install a specific release tag</code></pre>
             </div>
           </div>
           <div class="tab-panel" data-panel="source">
@@ -1699,6 +1708,7 @@ hs devices
               <tr><td><code>hs [flags]</code></td><td>Open the setup picker (or skip straight into sharing with <code>--start</code>). Flags: <code>--share</code>, <code>--via</code> (<code>unix</code>, <code>localhost</code>, <code>all</code>, <code>tailscale</code>, <code>tailcat</code>), <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--start</code>, <code>--version</code>.</td></tr>
               <tr><td><code>hs run [flags] -- [cmd...]</code></td><td>Start an isolated shared session, launch one or more local agents (prompting <code>[y/N]</code> to install if missing), auto-send the connection prompt (<code>--no-prompt</code> to skip), and open the voice/text control TUI. Supports repeatable <code>--profile</code>, <code>--share</code>, <code>--via</code>, <code>--port</code>, <code>--read-only</code>, <code>--cdp-url</code>, <code>--resume</code>, and <code>--list</code>.</td></tr>
               <tr><td><code>hs devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
+              <tr><td><code>hs update [flags]</code></td><td>Self-update <code>hs</code> directly from GitHub Releases with SHA-256 verification against <code>checksums.txt</code> and atomic binary replacement across Linux, macOS, and Windows. Flags: <code>--check</code>, <code>--force</code>, <code>--tag vX.Y.Z</code>.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1784,7 +1794,14 @@ verified = false</code></pre>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
                 <td><span class="badge ok">Verified</span></td>
-                <td>GitHub Actions CI + local Windows 11 across all 8 packages</td>
+                <td>GitHub Actions CI + local Windows 11 across all 9 packages</td>
+              </tr>
+              <tr>
+                <td><strong>Self-Update (<code>hs update</code>, SHA-256 verified)</strong></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td><span class="badge ok">Verified</span></td>
+                <td>Tested with <code>.tar.gz</code>, Windows <code>.zip</code>, checksum mismatch rejection, and atomic replace</td>
               </tr>
               <tr>
                 <td><strong>Isolated HTTP API, Live <code>403</code> Read-Only &amp; Audit Feed</strong></td>
@@ -1963,7 +1980,7 @@ verified = false</code></pre>
     { title: "Agents & Auto-Install", desc: "Antigravity (agy), Claude, Codex, opencode, [y/N] auto-install", href: "#profiles" },
     { title: "Voice Control (ffmpeg + whisper.cpp)", desc: "Toggle v, hs devices, port 8178 /v1/audio/transcriptions", href: "#voice" },
     { title: "Router & Safety Gate", desc: "Tag routing, instant commands, 5s countdown, double-Esc stop", href: "#safety" },
-    { title: "CLI Commands & Flags", desc: "hs, hs run, hs devices, --share, --via, --read-only, --cdp-url", href: "#cli" },
+    { title: "CLI Commands & Flags", desc: "hs, hs run, hs devices, hs update, --share, --via, --read-only, --cdp-url", href: "#cli" },
     { title: "Configuration (config.toml)", desc: "[share], [share.browsers.*], [gate], [voice], [agents.*]", href: "#config" },
     { title: "Keybindings", desc: "1-9, u/h/*/t/k, r, c, i, v, I, Esc Esc", href: "#keys" },
     { title: "Verification Matrix", desc: "Honest verified vs unverified table across Linux, macOS, Windows", href: "#support" },

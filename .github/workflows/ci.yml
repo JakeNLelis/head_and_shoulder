@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           dirs=""
-          for d in internal/router internal/gate internal/voice internal/ui internal/share internal/dispatcher; do
+          for d in internal/router internal/gate internal/voice internal/ui internal/share internal/update internal/dispatcher; do
             if [ -d "$d" ]; then
               dirs="$dirs $d"
             fi

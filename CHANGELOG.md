@@ -3,6 +3,19 @@
 All notable changes to **head_and_shoulder** (`hs`) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-19
+
+### Added
+- **SHA-256 verified self-update (`hs update`, `internal/update`):**
+  - `hs update` checks GitHub Releases for a newer version, downloads the matching platform archive (`.tar.gz` on Linux/macOS, `.zip` on Windows), verifies its SHA-256 digest against `checksums.txt` before extracting, and atomically replaces the running executable (including safe `.old` rename-and-swap on Windows with automatic cleanup on next startup).
+  - Supports `--check` (check without installing), `--force` (reinstall current version), and `--tag vX.Y.Z` (install a specific release tag).
+  - Zero network calls unless you explicitly run `hs update`.
+
+### Verification Notes
+- **Verified on Linux, macOS, and Windows CI (+ local Windows 11):** All 9 Go packages green, 5-target `CGO_ENABLED=0` cross-builds, zero agent names in core packages (including `internal/update`), and end-to-end mock GitHub Release tests covering `.tar.gz`, Windows `.zip`, `--check`, already-up-to-date, and SHA-256 mismatch rejection.
+
+---
+
 ## [0.1.1] - 2026-12-19
 
 Major architectural pivot aligning **Head & Shoulder** (`hs`) with its intended **isolated terminal/browser sharing + Freefall-style voice/text agent control** workflow. Removed the old code-editor / diff-viewer TUI (`internal/repo`, `internal/watch`, and old editor `internal/ui`) and built a clean-room `internal/share` isolation layer paired with voice/text control, safety gate, and double-`Esc` stop.
@@ -45,5 +58,6 @@ Major architectural pivot aligning **Head & Shoulder** (`hs`) with its intended 
 
 Initial cross-platform release of **head_and_shoulder** (`hs`), forked from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT) with voice, routing, safety-gate, and double-`Esc` emergency stop ideas inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; zero code copied).
 
+[0.1.2]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.2
 [0.1.1]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.1
 [0.1.0]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.0
