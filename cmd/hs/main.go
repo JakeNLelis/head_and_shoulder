@@ -49,18 +49,18 @@ func main() {
 	tmuxPane := flag.String("tmux-pane", "", "attach to an existing tmux pane target (Linux/macOS only)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder [flags] [dir]")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder run [--profile NAME] [flags] -- <command...>")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder devices")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder status [flags] [dir]")
+		fmt.Fprintln(os.Stderr, "Usage: hs [flags] [dir]")
+		fmt.Fprintln(os.Stderr, "       hs run [--profile NAME] [flags] -- <command...>")
+		fmt.Fprintln(os.Stderr, "       hs devices")
+		fmt.Fprintln(os.Stderr, "       hs status [flags] [dir]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Watch and instruct coding agents working in dir, or in the current directory.")
-		fmt.Fprintln(os.Stderr, "head_and_shoulder status prints one line about the agents, for a status bar.")
+		fmt.Fprintln(os.Stderr, "hs status prints one line about the agents, for a status bar.")
 		fmt.Fprintln(os.Stderr)
 		flag.PrintDefaults()
 		p, _ := config.Path()
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "To change the defaults and the keys, edit "+p+", or the file in HEAD_AND_SHOULDER_CONFIG.")
+		fmt.Fprintln(os.Stderr, "To change the defaults and the keys, edit "+p+", or the file in HS_CONFIG / HEAD_AND_SHOULDER_CONFIG.")
 	}
 	args, _ := parseArgs(flag.CommandLine, os.Args[1:])
 	if *showVersion {
@@ -68,7 +68,7 @@ func main() {
 		if info, ok := debug.ReadBuildInfo(); ok && version == "dev" && info.Main.Version != "(devel)" && info.Main.Version != "" {
 			version = info.Main.Version
 		}
-		fmt.Println("head_and_shoulder", version)
+		fmt.Println("hs", version)
 		return
 	}
 
@@ -87,18 +87,18 @@ func main() {
 	}
 	keys, err := ui.NewKeymap(cfg.Keys)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
 
 	rec, stt, err := buildVoice(cfg, *readOnly)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
 
 	if *readOnly && *tmuxPane != "" {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder: --read-only disables all agent control and cannot be combined with --tmux-pane")
+		fmt.Fprintln(os.Stderr, "hs: --read-only disables all agent control and cannot be combined with --tmux-pane")
 		os.Exit(2)
 	}
 
@@ -112,12 +112,12 @@ func main() {
 	if !*readOnly {
 		profiles, err := agent.MergeProfiles(agent.DefaultProfiles(), cfg.Agents)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+			fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 			os.Exit(2)
 		}
 		attached, err := agent.AttachTmux(ctx, r.Root, extraRoots, profiles, *tmuxPane, "")
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+			fmt.Fprintln(os.Stderr, "hs:", err)
 			os.Exit(2)
 		}
 		if len(attached) > 0 {
@@ -141,7 +141,7 @@ func main() {
 	_, err = p.Run()
 	cancel()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(1)
 	}
 }
@@ -190,7 +190,7 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 func dirArg(args []string) string {
 	dir, err := dirOf(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(2)
 	}
 	return dir
@@ -227,7 +227,7 @@ func buildGate(cfg config.Config) *gate.Gate {
 func loadConfig() config.Config {
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(2)
 	}
 	return cfg

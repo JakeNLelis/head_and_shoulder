@@ -83,8 +83,11 @@ type Config struct {
 var settings = []string{"since", "all", "signs", "splits", "hide_done", "editor"}
 
 // Path returns the path of the config file. It reports true when the user
-// set the path with HEAD_AND_SHOULDER_CONFIG or SHOULDER_CONFIG.
+// set the path with HS_CONFIG, HEAD_AND_SHOULDER_CONFIG, or SHOULDER_CONFIG.
 func Path() (string, bool) {
+	if p := os.Getenv("HS_CONFIG"); p != "" {
+		return p, true
+	}
 	if p := os.Getenv("HEAD_AND_SHOULDER_CONFIG"); p != "" {
 		return p, true
 	}

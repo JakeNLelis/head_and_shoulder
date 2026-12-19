@@ -35,7 +35,7 @@ func status(args []string) {
 	all := fs.Bool("all", false, "count the agents of all projects, not only of dir")
 	asJSON := fs.Bool("json", false, "print JSON for a Waybar custom module")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder status [flags] [dir]")
+		fmt.Fprintln(os.Stderr, "Usage: hs status [flags] [dir]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Print the number of agents that work (●), wait for you (○) and are done (✓).")
 		fmt.Fprintln(os.Stderr, "With no agents, the line is empty.")

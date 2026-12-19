@@ -19,4 +19,4 @@ func installFFmpegHint() string {
 	return "ffmpeg is not installed or not on PATH. Install it with Homebrew (brew install ffmpeg) and try again."
 }
 
-var errDeviceHint = errors.New(`no microphone device configured; use ":0" or run "head_and_shoulder devices"`)
+var errDeviceHint = errors.New(`no microphone device configured; use ":0" or run "hs devices"`)

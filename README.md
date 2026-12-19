@@ -8,7 +8,7 @@
 
 # head_and_shoulder
 
-Watch any coding agent work and talk to it in real time. A cross-platform, pure-Go (`CGO_ENABLED=0`) terminal UI for Claude Code, Codex, Gemini CLI, opencode, omp, and any other CLI coding agent — with live diffs, text and local-Whisper voice control, a safety gate for destructive instructions, and double-`Esc` emergency stop.
+Watch any coding agent work and talk to it in real time via the `hs` CLI. A cross-platform, pure-Go terminal UI for Claude Code, Codex, Gemini CLI, opencode, omp, and any other CLI coding agent — with live diffs, text and local-Whisper voice control, a safety gate for destructive instructions, and double-`Esc` emergency stop.
 
 > **Credits & License:** Forked from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT License; copyright preserved in [LICENSE](LICENSE)). Push-to-talk local Whisper voice control, instant commands, destructive-action safety gate, and double-`Esc` stop are inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; ideas only — no Freefall code was copied).
 
@@ -19,13 +19,13 @@ Watch any coding agent work and talk to it in real time. A cross-platform, pure-
 - **Agent-agnostic by construction:** Core packages (`router`, `gate`, `voice`, `ui`, `config`, generic watcher) contain zero agent names. Per-agent differences live strictly in session log parsers (`internal/watch`) and data-driven profiles in `config.toml`.
 - **Three clear support tiers** shown as badges (`T1`, `T2`, `T3`) in the UI:
   - **Tier 1 (`T1`, Full):** Built-in session log parser + interactive PTY (or Unix `tmux`) control.
-  - **Tier 2 (`T2`, Generic):** Any CLI agent started with `head_and_shoulder run -- <command...>`. Captures raw PTY output safely and detects project file changes via filesystem watch + `git diff` (honestly labeled `output + file changes` and `(est.)`).
+  - **Tier 2 (`T2`, Generic):** Any CLI agent started with `hs run -- <command...>`. Captures raw PTY output safely and detects project file changes via filesystem watch + `git diff` (honestly labeled `output + file changes` and `(est.)`).
   - **Tier 3 (`T3`, Watch-only):** Agents started outside `head_and_shoulder` whose logs are parsed read-only (marked `no control`). On Linux/macOS, panes running inside `tmux` can be upgraded to control automatically or via `--tmux-pane`.
 - **Mixed fleets in a shared workspace:** Run multiple agents of different kinds together (`A1`..`A9`), see visible file-conflict warnings when two agents touch the same file, or isolate each agent in its own `git worktree` and branch with `--worktrees`.
 - **Text & local voice instructions:** Route by tag (`A2, add tests`), by profile name (`aider, fix lint`), or to the focused agent. Instant commands (`stop`, `stop all`, `approve`, `deny`, `focus A3`, `status`) execute locally without any model.
 - **Safety gate & emergency stop:** Destructive or irreversible instructions trigger a confirmation prompt with a countdown (default `5s`; timeout = cancel). Press `Esc` twice within 1 second to interrupt every running controllable agent.
 - **Strict `--read-only` mode:** Disables all agent control and never opens the microphone — behaves identically to `shoulder`.
-- **Cross-platform, pure Go:** Single static binary (`CGO_ENABLED=0`) for Linux (`amd64`, `arm64`), macOS (`amd64`, `arm64`), and Windows (`amd64`).
+- **Cross-platform, pure Go:** Single self-contained binary (no C compiler or cgo required) for Linux (`amd64`, `arm64`), macOS (`amd64`, `arm64`), and Windows (`amd64`).
 
 ---
 
@@ -39,15 +39,17 @@ Prebuilt binaries and `checksums.txt` are published via GoReleaser for:
 
 ### Install with Go (Go 1.24+)
 ```bash
-CGO_ENABLED=0 go install github.com/JakeNLelis/head_and_shoulder/cmd/head_and_shoulder@latest
+go install github.com/JakeNLelis/head_and_shoulder/cmd/hs@latest
 ```
 
 ### Build from source
 ```bash
 git clone https://github.com/JakeNLelis/head_and_shoulder.git
 cd head_and_shoulder
-CGO_ENABLED=0 go build -trimpath -o head_and_shoulder ./cmd/head_and_shoulder
+go build -trimpath -o hs ./cmd/hs
 ```
+
+> **Note:** Every dependency is pure Go (no C compiler needed). CI and GoReleaser enforce `CGO_ENABLED=0` automatically for all five release targets.
 
 ---
 
@@ -55,34 +57,34 @@ CGO_ENABLED=0 go build -trimpath -o head_and_shoulder ./cmd/head_and_shoulder
 
 ```bash
 # Watch all coding agent sessions in the current git repo (auto-attaches matching tmux panes on Unix)
-head_and_shoulder
+hs
 
 # Pure watch-only mode (disables all control and microphone, like shoulder)
-head_and_shoulder --read-only
+hs --read-only
 
 # Launch ANY CLI agent inside a PTY (Tier 2 generic watching + full control)
-head_and_shoulder run -- aider --no-auto-commits
+hs run -- aider --no-auto-commits
 
 # Launch a configured profile (Tier 1 or Tier 2)
-head_and_shoulder run --profile codex
+hs run --profile codex
 
 # Launch multiple agents, each isolated in its own git worktree & branch
-head_and_shoulder run --worktrees --profile codex --profile claude
+hs run --worktrees --profile codex --profile claude
 
 # Launch using a profile's non-interactive resume_command template fallback
-head_and_shoulder run --profile codex --resume
+hs run --profile codex --resume
 
 # Attach explicitly to an existing tmux pane (Linux/macOS only)
-head_and_shoulder --tmux-pane %3
+hs --tmux-pane %3
 
 # List configured agent profiles and their verification status
-head_and_shoulder run --list
+hs run --list
 
 # List audio input devices for voice setup (especially Windows dshow)
-head_and_shoulder devices
+hs devices
 
 # Print a one-line status summary (for tmux / status bars)
-head_and_shoulder status
+hs status
 ```
 
 ### TUI Controls (additions on top of shoulder's keymap)
@@ -100,7 +102,7 @@ head_and_shoulder status
 
 ## Adding Any Open-Source Agent (No Recompilation)
 
-Add a `[agents.<name>]` table to your `config.toml` (path printed by `head_and_shoulder -h`, via `os.UserConfigDir()` or `HEAD_AND_SHOULDER_CONFIG`):
+Add a `[agents.<name>]` table to your `config.toml` (path printed by `hs -h`, via `os.UserConfigDir()` or `HS_CONFIG` / `HEAD_AND_SHOULDER_CONFIG`):
 
 ```toml
 [agents.aider]
@@ -120,7 +122,7 @@ submit     = "\r"
 interrupt  = "\u0003"
 ```
 
-Then run `head_and_shoulder run --profile aider` or `head_and_shoulder run -- aider`.
+Then run `hs run --profile aider` or `hs run -- aider`.
 
 ---
 
@@ -159,7 +161,7 @@ Built-in profiles leave `resume_command = ""` until you confirm the exact flags 
 - Gemini CLI: `gemini --resume -p {text}`
 - opencode: `opencode run --continue {text}`
 
-After confirming with `<cli> --help`, add `resume_command = "..."` under `[agents.<name>]` in `config.toml` and run `head_and_shoulder run --profile <name> --resume`.
+After confirming with `<cli> --help`, add `resume_command = "..."` under `[agents.<name>]` in `config.toml` and run `hs run --profile <name> --resume`.
 
 ---
 
@@ -167,7 +169,7 @@ After confirming with `<cli> --help`, add `resume_command = "..."` under `[agent
 
 If your coding agents run **inside WSL 2**, run `head_and_shoulder` **inside the same WSL 2 distribution** (using the Linux binary), not from native Windows PowerShell/CMD. Otherwise, the Linux session log paths (`~/.claude`, `~/.codex`, etc.) and working directories (`/home/...`) will not match Windows paths (`C:\...`).
 
-Conversely, if your agents run natively on Windows, run the native `windows/amd64` `head_and_shoulder.exe` binary.
+Conversely, if your agents run natively on Windows, run the native `windows/amd64` `hs.exe` binary.
 
 ---
 
@@ -182,7 +184,7 @@ Terminals report key presses but never key releases, so voice uses **toggle reco
 
 On **Windows** (or to pick a specific mic on any OS), list your capture devices:
 ```bash
-head_and_shoulder devices
+hs devices
 ```
 Copy the exact device name into `config.toml`:
 ```toml
@@ -315,7 +317,7 @@ For native desktop applications, agents that support MCP can use [Freefall](http
 
 ## Configuration (`config.toml`)
 
-Location: `<os.UserConfigDir()>/head_and_shoulder/config.toml` (override with `HEAD_AND_SHOULDER_CONFIG`). Unknown keys produce a clear error with line number. Command-line flags override the file.
+Location: `<os.UserConfigDir()>/head_and_shoulder/config.toml` (override with `HS_CONFIG` or `HEAD_AND_SHOULDER_CONFIG`). Unknown keys produce a clear error with line number. Command-line flags override the file.
 
 ```toml
 # Watch / display defaults (inherited from shoulder)
@@ -341,7 +343,7 @@ countdown = "5s"
 stt_url = "http://127.0.0.1:8178/v1"
 model = "whisper-1"
 language = ""
-device = ""            # required on Windows (run `head_and_shoulder devices`)
+device = ""            # required on Windows (run `hs devices`)
 allow_remote = false
 api_key_env = ""       # optional env var name for bearer auth
 

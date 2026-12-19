@@ -110,9 +110,9 @@ func runCmd(args []string) {
 	hideDone := fs.Bool("hide-done", false, "hide the agents that are done")
 	readOnly := fs.Bool("read-only", false, "disable all agent control and microphone")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder run [--profile NAME] [flags] -- <command...>")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --profile NAME [--profile NAME2] [--worktrees] [flags]")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --list")
+		fmt.Fprintln(os.Stderr, "Usage: hs run [--profile NAME] [flags] -- <command...>")
+		fmt.Fprintln(os.Stderr, "       hs run --profile NAME [--profile NAME2] [--worktrees] [flags]")
+		fmt.Fprintln(os.Stderr, "       hs run --list")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Launch one or more coding agents inside PTYs (or via --resume) and open the TUI.")
 		fmt.Fprintln(os.Stderr)
@@ -129,7 +129,7 @@ func runCmd(args []string) {
 	cfg := loadConfig()
 	profiles, err := agent.MergeProfiles(agent.DefaultProfiles(), cfg.Agents)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
 
@@ -139,13 +139,13 @@ func runCmd(args []string) {
 	}
 
 	if *readOnly {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder run: --read-only disables all agent control; run 'head_and_shoulder --read-only' to watch without launching an agent")
+		fmt.Fprintln(os.Stderr, "hs run: --read-only disables all agent control; run 'hs --read-only' to watch without launching an agent")
 		os.Exit(2)
 	}
 
 	launchProfiles, err := resolveRunProfiles(profiles, profileNames, cmdArgs)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
+		fmt.Fprintln(os.Stderr, "hs run:", err)
 		os.Exit(2)
 	}
 
@@ -164,19 +164,19 @@ func runCmd(args []string) {
 
 	keys, err := ui.NewKeymap(cfg.Keys)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
 
 	rec, stt, err := buildVoice(cfg, false)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+		fmt.Fprintf(os.Stderr, "hs: %s: %v\n", cfg.Path, err)
 		os.Exit(2)
 	}
 
 	r := repo.Open(dir)
 	if *worktrees && !r.Git {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder run: --worktrees requires a git repository")
+		fmt.Fprintln(os.Stderr, "hs run: --worktrees requires a git repository")
 		os.Exit(2)
 	}
 
@@ -192,7 +192,7 @@ func runCmd(args []string) {
 		if *worktrees {
 			wt, err := repo.CreateWorktree(r.Root, prof.Name, "")
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
+				fmt.Fprintln(os.Stderr, "hs run:", err)
 				os.Exit(1)
 			}
 			createdWTs = append(createdWTs, wt)
@@ -205,7 +205,7 @@ func runCmd(args []string) {
 			ctrl, err = agent.StartPTY(ctx, prof, agent.PTYOptions{Dir: agentDir})
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
+			fmt.Fprintln(os.Stderr, "hs run:", err)
 			os.Exit(1)
 		}
 		mgr.Add(ctrl)
@@ -229,13 +229,13 @@ func runCmd(args []string) {
 	_, err = p.Run()
 	cancel()
 	if len(createdWTs) > 0 {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder: created git worktrees (kept so uncommitted work is not lost):")
+		fmt.Fprintln(os.Stderr, "hs: created git worktrees (kept so uncommitted work is not lost):")
 		for _, wt := range createdWTs {
 			fmt.Fprintf(os.Stderr, "  branch %-20s  %s\n", wt.Branch, wt.Path)
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+		fmt.Fprintln(os.Stderr, "hs:", err)
 		os.Exit(1)
 	}
 }

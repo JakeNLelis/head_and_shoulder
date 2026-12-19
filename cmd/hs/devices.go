@@ -16,7 +16,7 @@ func devicesCmd() {
 
 	out, err := voice.ListDevices(ctx, "")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder devices:", err)
+		fmt.Fprintln(os.Stderr, "hs devices:", err)
 		os.Exit(1)
 	}
 	fmt.Println(out)

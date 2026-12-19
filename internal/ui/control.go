@@ -136,7 +136,7 @@ func (m *Model) openInput() tea.Cmd {
 		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
 	}
 	if m.ctrl == nil {
-		return m.flashNote("watch-only mode · start an agent with 'head_and_shoulder run -- <cmd>' to send input", m.theme.Dim())
+		return m.flashNote("watch-only mode · start an agent with 'hs run -- <cmd>' to send input", m.theme.Dim())
 	}
 	m.inputMode = true
 	m.inputCur = len(m.inputBuf)
@@ -470,7 +470,7 @@ func (m *Model) toggleVoice() tea.Cmd {
 		return m.flashNote("read-only mode · control and microphone are disabled", m.theme.Dim())
 	}
 	if m.recorder == nil || m.stt == nil {
-		return m.flashNote("voice not configured · run 'head_and_shoulder devices' to set up your microphone", m.theme.Dim())
+		return m.flashNote("voice not configured · run 'hs devices' to set up your microphone", m.theme.Dim())
 	}
 	if m.transcribing {
 		return m.flashNote("still transcribing previous recording…", m.theme.Dim())

@@ -1191,7 +1191,7 @@ footer {
         <h1>Head &amp; Shoulder · Coding Agent Watch &amp; Control TUI</h1>
         <h3>Introduction</h3>
         <p>
-          <strong>head_and_shoulder</strong> is a cross-platform, pure-Go (<code>CGO_ENABLED=0</code>) terminal UI to watch and instruct any coding agent live in a shared workspace — by text or local Whisper voice.
+          <strong>Head &amp; Shoulder</strong> (CLI command: <code>hs</code>) is a cross-platform, pure-Go terminal UI to watch and instruct any coding agent live in a shared workspace — by text or local Whisper voice.
         </p>
         <p>
           Built as a fork of <a href="https://github.com/bjarneo/shoulder" target="_blank" rel="noopener">bjarneo/shoulder</a> (MIT) and borrowing voice, routing, safety-gate, and double-<code>Esc</code> ideas (zero code) from <a href="https://github.com/walidboulanouar/freefall" target="_blank" rel="noopener">walidboulanouar/freefall</a> (MIT), it runs natively on <strong>Linux, macOS, and Windows</strong> with any mix of paid CLI agents and open-source agents.
@@ -1343,7 +1343,7 @@ TUI (A1..A9, T1/T2/T3 badges, conflicts) ◀── internal/watch (parsers) + ge
       <section id="quickstart">
         <h2>Quickstart &amp; Install</h2>
         <p>
-          Every release ships five static <code>CGO_ENABLED=0</code> binaries (<code>linux/amd64</code>, <code>linux/arm64</code>, <code>darwin/amd64</code>, <code>darwin/arm64</code>, <code>windows/amd64</code>) plus <code>checksums.txt</code>.
+          Every release ships five self-contained pure-Go binaries (<code>linux/amd64</code>, <code>linux/arm64</code>, <code>darwin/amd64</code>, <code>darwin/arm64</code>, <code>windows/amd64</code>) plus <code>checksums.txt</code> — no C compiler required. The installed CLI command is <code>hs</code>.
         </p>
 
         <div class="tabs" data-tabs="install">
@@ -1355,7 +1355,7 @@ TUI (A1..A9, T1/T2/T3 badges, conflicts) ◀── internal/watch (parsers) + ge
           <div class="tab-panel active" data-panel="go-install">
             <div class="code-wrap">
               <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
-              <pre><code>CGO_ENABLED=0 go install github.com/JakeNLelis/head_and_shoulder/cmd/head_and_shoulder@latest</code></pre>
+              <pre><code>go install github.com/JakeNLelis/head_and_shoulder/cmd/hs@latest</code></pre>
             </div>
           </div>
           <div class="tab-panel" data-panel="source">
@@ -1363,7 +1363,7 @@ TUI (A1..A9, T1/T2/T3 badges, conflicts) ◀── internal/watch (parsers) + ge
               <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
               <pre><code>git clone https://github.com/JakeNLelis/head_and_shoulder.git
 cd head_and_shoulder
-CGO_ENABLED=0 go build -trimpath -o head_and_shoulder ./cmd/head_and_shoulder</code></pre>
+go build -trimpath -o hs ./cmd/hs</code></pre>
             </div>
           </div>
           <div class="tab-panel" data-panel="releases">
@@ -1379,19 +1379,19 @@ sha256sum -c checksums.txt</code></pre>
         <div class="code-wrap">
           <div class="code-hdr"><span>shell</span><button class="copy-btn" data-copy>Copy</button></div>
           <pre><code># Watch sessions in the current git repository (auto-attaches matching tmux panes on Unix)
-head_and_shoulder
+hs
 
 # Pure watch-only mode (disables all control and microphone, like shoulder)
-head_and_shoulder --read-only
+hs --read-only
 
 # Start ANY CLI coding agent inside a PTY (Tier 2 generic watching + control)
-head_and_shoulder run -- aider --no-auto-commits
+hs run -- aider --no-auto-commits
 
 # Start a named profile (Tier 1 or Tier 2)
-head_and_shoulder run --profile codex
+hs run --profile codex
 
 # Start multiple agents, each isolated in its own git worktree &amp; branch
-head_and_shoulder run --worktrees --profile codex --profile claude</code></pre>
+hs run --worktrees --profile codex --profile claude</code></pre>
         </div>
       </section>
 
@@ -1399,7 +1399,7 @@ head_and_shoulder run --worktrees --profile codex --profile claude</code></pre>
       <section id="wsl">
         <h2>WSL &amp; Cross-Platform Notes</h2>
         <ul>
-          <li><strong>No cgo anywhere:</strong> All five targets compile with <code>CGO_ENABLED=0</code>. PTYs use <code>github.com/aymanbagabas/go-pty</code> (Unix PTY on Linux/macOS and ConPTY on Windows).</li>
+          <li><strong>No cgo required:</strong> Every dependency is pure Go (CI &amp; GoReleaser enforce <code>CGO_ENABLED=0</code> automatically). PTYs use <code>github.com/aymanbagabas/go-pty</code> (Unix PTY on Linux/macOS and ConPTY on Windows).</li>
           <li><strong>No signals for interrupt:</strong> Interrupt writes the profile's byte sequence (e.g. <code>\u001b</code> or <code>\u0003</code>) into the PTY so it behaves identically on Windows and Unix.</li>
           <li><strong>Windows external agents:</strong> <code>tmux</code> is excluded via <code>//go:build !windows</code>; agents launched outside <code>head_and_shoulder</code> on Windows are watch-only (<code>T3</code>).</li>
         </ul>
@@ -1441,7 +1441,7 @@ interrupt  = "\u0003"</code></pre>
         <ol>
           <li><strong>PTYAgent (all OSes):</strong> Primary adapter via <code>go-pty</code> (Unix PTY + Windows ConPTY). Drives bracketed or raw paste, submit bytes, interrupt bytes, approve/deny keys, and terminal resizing purely from the profile.</li>
           <li><strong>TmuxAgent (Linux/macOS only):</strong> Uses <code>tmux send-keys -l</code> (literal UTF-8) and <code>-H</code> (exact hex bytes) to upgrade already-running Tier-3 agents in tmux panes. Auto-discovers matching panes or accepts <code>--tmux-pane %N</code>.</li>
-          <li><strong>ResumeAgent (optional fallback):</strong> Enabled with <code>head_and_shoulder run --profile NAME --resume</code> when a profile sets <code>resume_command</code> containing a <code>{text}</code> placeholder. Splits argv safely without a shell; <code>Interrupt()</code> and <code>Approve()</code> return <code>ErrUnsupported</code>.</li>
+          <li><strong>ResumeAgent (optional fallback):</strong> Enabled with <code>hs run --profile NAME --resume</code> when a profile sets <code>resume_command</code> containing a <code>{text}</code> placeholder. Splits argv safely without a shell; <code>Interrupt()</code> and <code>Approve()</code> return <code>ErrUnsupported</code>.</li>
         </ol>
       </section>
 
@@ -1476,7 +1476,7 @@ interrupt  = "\u0003"</code></pre>
             <div class="code-wrap">
               <div class="code-hdr"><span>Windows (DirectShow)</span><button class="copy-btn" data-copy>Copy</button></div>
               <pre><code>winget install Gyan.FFmpeg
-head_and_shoulder devices
+hs devices
 
 # Then paste the exact device name into config.toml:
 # [voice]
@@ -1633,10 +1633,10 @@ args = ["mcp"]
               <tr><th>Command</th><th>Description</th></tr>
             </thead>
             <tbody>
-              <tr><td><code>head_and_shoulder [flags] [dir]</code></td><td>Open the TUI for <code>dir</code> (defaults to git top level). Flags: <code>--since</code>, <code>--splits</code>, <code>--signs</code>, <code>--all</code>, <code>--hide-done</code>, <code>--read-only</code>, <code>--tmux-pane</code>, <code>--version</code>.</td></tr>
-              <tr><td><code>head_and_shoulder run [flags] -- &lt;cmd...&gt;</code></td><td>Launch one or more agents inside PTYs (or <code>--resume</code>) and attach the TUI. Supports repeatable <code>--profile</code>, <code>--worktrees</code>, <code>--dir</code>, and <code>--list</code>.</td></tr>
-              <tr><td><code>head_and_shoulder devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
-              <tr><td><code>head_and_shoulder status [flags] [dir]</code></td><td>Print a one-line fleet summary suitable for tmux or shell status bars.</td></tr>
+              <tr><td><code>hs [flags] [dir]</code></td><td>Open the TUI for <code>dir</code> (defaults to git top level). Flags: <code>--since</code>, <code>--splits</code>, <code>--signs</code>, <code>--all</code>, <code>--hide-done</code>, <code>--read-only</code>, <code>--tmux-pane</code>, <code>--version</code>.</td></tr>
+              <tr><td><code>hs run [flags] -- &lt;cmd...&gt;</code></td><td>Launch one or more agents inside PTYs (or <code>--resume</code>) and attach the TUI. Supports repeatable <code>--profile</code>, <code>--worktrees</code>, <code>--dir</code>, and <code>--list</code>.</td></tr>
+              <tr><td><code>hs devices</code></td><td>List audio capture devices via <code>ffmpeg</code> and print a ready-to-paste <code>[voice]</code> config snippet.</td></tr>
+              <tr><td><code>hs status [flags] [dir]</code></td><td>Print a one-line fleet summary suitable for tmux or shell status bars.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1646,7 +1646,7 @@ args = ["mcp"]
       <section id="config">
         <h2>Configuration (config.toml)</h2>
         <p>
-          Stored at <code>&lt;os.UserConfigDir()&gt;/head_and_shoulder/config.toml</code> (override with <code>HEAD_AND_SHOULDER_CONFIG</code>). Unknown keys fail fast with exact line numbers; CLI flags always override the file.
+          Stored at <code>&lt;os.UserConfigDir()&gt;/head_and_shoulder/config.toml</code> (override with <code>HS_CONFIG</code> or <code>HEAD_AND_SHOULDER_CONFIG</code>). Unknown keys fail fast with exact line numbers; CLI flags always override the file.
         </p>
         <div class="code-wrap">
           <div class="code-hdr"><span>config.toml</span><button class="copy-btn" data-copy>Copy</button></div>
@@ -1670,7 +1670,7 @@ countdown = "5s"
 stt_url = "http://127.0.0.1:8178/v1"
 model = "whisper-1"
 language = ""
-device = ""            # required on Windows (run `head_and_shoulder devices`)
+device = ""            # required on Windows (run `hs devices`)
 allow_remote = false
 api_key_env = ""       # optional env var name for bearer token
 
@@ -1894,7 +1894,7 @@ verified = false</code></pre>
     { title: "Introduction", desc: "Overview, zero credentials, shoulder & Freefall credits", href: "#introduction" },
     { title: "Interactive TUI Demo", desc: "Try agent routing, safety gate countdown, conflicts, worktrees, voice", href: "#demo" },
     { title: "Three-Tier Model (T1 / T2 / T3)", desc: "Agent-agnostic watch + control architecture", href: "#tiers" },
-    { title: "Quickstart & Install", desc: "go install, source build CGO_ENABLED=0, release binaries", href: "#quickstart" },
+    { title: "Quickstart & Install", desc: "go install hs, source build, release binaries", href: "#quickstart" },
     { title: "WSL & Cross-Platform", desc: "Windows ConPTY, WSL 2 caveat, Linux/macOS/Windows behavior", href: "#wsl" },
     { title: "Agent Profiles & Adapters", desc: "config.toml profiles for aider/goose, PTYAgent, TmuxAgent, ResumeAgent", href: "#profiles" },
     { title: "Voice Control (ffmpeg + whisper.cpp)", desc: "Toggle v, devices subcommand, port 8178 /v1/audio/transcriptions", href: "#voice" },

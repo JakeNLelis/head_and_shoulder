@@ -188,7 +188,7 @@ func (r *FFmpegRecorder) Stop() ([]byte, error) {
 		if waitErr != nil {
 			return nil, fmt.Errorf("ffmpeg stopped with an error: %v", waitErr)
 		}
-		return nil, errors.New("no audio was captured; check your microphone device with 'head_and_shoulder devices'")
+		return nil, errors.New("no audio was captured; check your microphone device with 'hs devices'")
 	}
 	return data, nil
 }

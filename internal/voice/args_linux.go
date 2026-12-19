@@ -19,4 +19,4 @@ func installFFmpegHint() string {
 	return "ffmpeg is not installed or not on PATH. Install it (for example: sudo apt install ffmpeg) and try again."
 }
 
-var errDeviceHint = errors.New(`no microphone device configured; leave device = "default" or run "head_and_shoulder devices"`)
+var errDeviceHint = errors.New(`no microphone device configured; leave device = "default" or run "hs devices"`)

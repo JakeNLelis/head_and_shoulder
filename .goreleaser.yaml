@@ -8,9 +8,9 @@ before:
     - go vet ./...
 
 builds:
-  - id: head_and_shoulder
-    main: ./cmd/head_and_shoulder
-    binary: head_and_shoulder
+  - id: hs
+    main: ./cmd/hs
+    binary: hs
     env:
       - CGO_ENABLED=0
     flags:

@@ -44,7 +44,7 @@ jobs:
               ext=".exe"
             fi
             echo "Building ${os}/${arch}..."
-            GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/head_and_shoulder-${os}-${arch}${ext}" ./cmd/head_and_shoulder
+            GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/hs-${os}-${arch}${ext}" ./cmd/hs
           done
       - name: Verify agent-agnostic core packages
         run: |
