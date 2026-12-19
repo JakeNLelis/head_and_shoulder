@@ -69,6 +69,11 @@ func (p Profile) Validate() error {
 	if p.Interrupt == "" {
 		return fmt.Errorf("agent profile %q: interrupt sequence must not be empty", p.Name)
 	}
+	if strings.TrimSpace(p.ResumeCommand) != "" {
+		if _, _, err := ParseResumeTemplate(p.ResumeCommand, "probe"); err != nil {
+			return fmt.Errorf("agent profile %q: invalid resume_command: %w", p.Name, err)
+		}
+	}
 	return nil
 }
 

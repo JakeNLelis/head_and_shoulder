@@ -16,9 +16,10 @@ const matchClockSkew = 5 * time.Second
 // tier-1 PTY-started agents to their watched session logs. It can also watch
 // project files on disk to attribute changes to running tier-2 agents.
 type Manager struct {
-	mu      sync.RWMutex
-	agents  []Controlled
-	fsWatch *generic.FSWatcher
+	mu        sync.RWMutex
+	agents    []Controlled
+	fsWatch   *generic.FSWatcher
+	extraFS   []*generic.FSWatcher
 }
 
 // NewManager creates an empty controller manager.
@@ -63,6 +64,8 @@ func (m *Manager) MatchWatched(watched []watch.Agent) (matched map[string]Contro
 		}
 		bestKey := ""
 		bestDelta := time.Duration(1<<63 - 1)
+		var bestUpdated time.Time
+		hasStart := !c.StartedAt().IsZero()
 		cutoff := c.StartedAt().Add(-matchClockSkew)
 		cDir := normDir(c.Dir())
 
@@ -72,6 +75,13 @@ func (m *Manager) MatchWatched(watched []watch.Agent) (matched map[string]Contro
 				continue
 			}
 			if !sameOrChildDir(normDir(wa.Cwd), cDir) {
+				continue
+			}
+			if !hasStart {
+				if bestKey == "" || wa.Updated.After(bestUpdated) {
+					bestKey = wa.Key
+					bestUpdated = wa.Updated
+				}
 				continue
 			}
 			refTime := wa.Started
@@ -174,14 +184,36 @@ func (m *Manager) AttributeFileChange(path string, at time.Time) {
 	}
 }
 
+// AddFileWatch adds an additional recursive filesystem watcher (for example on
+// a linked git worktree) without replacing the primary watcher.
+func (m *Manager) AddFileWatch(root string) error {
+	fw, err := generic.StartFSWatcher(root, func(path string, at time.Time) {
+		m.AttributeFileChange(path, at)
+	})
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.extraFS = append(m.extraFS, fw)
+	m.mu.Unlock()
+	return nil
+}
+
 // CloseAll closes every registered controlled agent and stops file watching.
 func (m *Manager) CloseAll() {
 	m.mu.Lock()
 	fw := m.fsWatch
 	m.fsWatch = nil
+	extras := m.extraFS
+	m.extraFS = nil
 	m.mu.Unlock()
 	if fw != nil {
 		_ = fw.Close()
+	}
+	for _, e := range extras {
+		if e != nil {
+			_ = e.Close()
+		}
 	}
 	for _, c := range m.All() {
 		_ = c.Close()

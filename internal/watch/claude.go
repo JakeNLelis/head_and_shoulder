@@ -32,8 +32,11 @@ func (c *claude) close() {}
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 func (c *claude) scan(w *Watcher, cutoff time.Time) {
-	prefix := nonAlnum.ReplaceAllString(w.opt.Root, "-")
-	canonPrefix := nonAlnum.ReplaceAllString(w.canonRoot, "-")
+	roots := w.allRoots()
+	prefixes := make([]string, 0, len(roots))
+	for _, r := range roots {
+		prefixes = append(prefixes, nonAlnum.ReplaceAllString(r, "-"))
+	}
 	walk := walkDue(&c.walked)
 	dirs, _ := os.ReadDir(c.dir)
 	for _, d := range dirs {
@@ -42,8 +45,13 @@ func (c *claude) scan(w *Watcher, cutoff time.Time) {
 			continue
 		}
 		pdir := filepath.Join(c.dir, name)
-		matches := name == prefix || strings.HasPrefix(name, prefix+"-") ||
-			name == canonPrefix || strings.HasPrefix(name, canonPrefix+"-")
+		matches := false
+		for _, p := range prefixes {
+			if name == p || strings.HasPrefix(name, p+"-") {
+				matches = true
+				break
+			}
+		}
 		if !w.opt.All && !matches {
 			// The directory belongs to another project. The count of its
 			// sessions changes slowly, so only a walk updates it.

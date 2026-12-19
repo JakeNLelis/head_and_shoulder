@@ -105,9 +105,12 @@ type Model struct {
 	runEnd   map[string]time.Time // when the result of a command showed up
 	mtimes   map[string]time.Time // the changed files and their times on disk
 	warm     map[string]bool      // the changed files that scanChanges loaded
-	shell    map[string]shellEdit // by agent key
-	waiting  map[string]bool      // agents that wait for the user
-	tabs     []string
+	shell            map[string]shellEdit // by agent key
+	waiting          map[string]bool      // agents that wait for the user
+	conflicts        []FileConflict
+	conflictByPath   map[string][]string
+	alertedConflicts map[string]string
+	tabs             []string
 	files    []fileRow
 	lastRows int
 }
@@ -215,6 +218,7 @@ func New(r *repo.Repo, w *watch.Watcher, opt Options) *Model {
 		hlBusy: map[string]int{}, nums: map[string]int{},
 		seen: map[string]time.Time{}, running: map[string]bool{}, runEnd: map[string]time.Time{},
 		shell: map[string]shellEdit{}, waiting: map[string]bool{},
+		conflictByPath: map[string][]string{}, alertedConflicts: map[string]string{},
 		msg: note{text: "reading agent sessions in " + r.Root + " …"},
 	}
 }
@@ -457,6 +461,9 @@ func (m *Model) apply(s watch.Snapshot) tea.Cmd {
 	m.autoStep()
 	m.buildTabs()
 	m.buildFiles()
+	if ccmd := m.refreshConflicts(first); ccmd != nil {
+		cmds = append(cmds, ccmd)
+	}
 	if m.animating() {
 		cmds = append(cmds, animate())
 	}
@@ -741,6 +748,7 @@ func (m *Model) scanChanges() {
 			}
 		}
 	}
+	m.refreshConflicts(false)
 }
 
 // shellAgent returns the agent whose command changed a file at the time at:

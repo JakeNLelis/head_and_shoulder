@@ -219,7 +219,15 @@ func (m *Model) drawWinbar(c *Canvas, x, y, w int, info paneInfo, ai int, fol, s
 		if split {
 			fg = t.Dim()
 		}
-		c.text(cx, y, right-1, clipLeft(crumbs, right-1-cx), Style{FG: fg})
+		if tags := m.fileConflict(info.file); len(tags) > 0 {
+			warn := "  ⚠ " + strings.Join(tags, ",")
+			warnW := width(warn)
+			room := max(0, right-1-cx-warnW)
+			endX := c.text(cx, y, right-1-warnW, clipLeft(crumbs, room), Style{FG: fg})
+			c.text(endX, y, right-1, warn, Style{FG: t.Del(), Bold: true})
+		} else {
+			c.text(cx, y, right-1, clipLeft(crumbs, right-1-cx), Style{FG: fg})
+		}
 	}
 }
 
@@ -519,7 +527,11 @@ func (m *Model) drawSidebar(c *Canvas, x, y, w, h int) {
 		}
 	}
 	if fy < bottom {
-		m.header(c, x, fy, w, "FILES", strconv.Itoa(changed)+" changed")
+		filesRight := strconv.Itoa(changed) + " changed"
+		if len(m.conflicts) > 0 {
+			filesRight += " · ⚠" + strconv.Itoa(len(m.conflicts))
+		}
+		m.header(c, x, fy, w, "FILES", filesRight)
 		m.drawFiles(c, x, fy+1, w, bottom-fy-1)
 	}
 	if showKeys {
@@ -568,7 +580,15 @@ func (m *Model) drawAgentRow(c *Canvas, x, y, w, i int) {
 	bx := x + w - 1 - 8
 	c.text(bx, y+1, x+w-1, strings.Repeat("━", bar), Style{FG: ac})
 	c.text(bx+bar, y+1, x+w-1, strings.Repeat("━", 8-bar), Style{FG: t.BarOff()})
-	c.text(x+3, y+1, bx-1, clip(m.detail(i), bx-1-(x+3)), Style{FG: t.Dim()})
+	det := m.detail(i)
+	if br := m.agentBranch(i); br != "" {
+		if det != "" {
+			det = "[" + br + "] " + det
+		} else {
+			det = "[" + br + "]"
+		}
+	}
+	c.text(x+3, y+1, bx-1, clip(det, bx-1-(x+3)), Style{FG: t.Dim()})
 	m.addZone(x, y, w, 2, func() tea.Cmd { return m.pin(i) })
 }
 
@@ -625,6 +645,10 @@ func (m *Model) drawFiles(c *Canvas, x, y, w, h int) {
 			c.text(addX, yy, addX+4, padLeft("+"+strconv.Itoa(f.add), 4), Style{FG: t.Add()})
 		}
 		dx := addX - 1
+		if len(m.fileConflict(f.path)) > 0 && dx > x+8 {
+			c.text(dx, yy, dx+1, "⚠", Style{FG: t.Del(), Bold: true})
+			dx--
+		}
 		for i := len(m.snap.Agents) - 1; i >= 0; i-- {
 			if m.acts[i].Status != watch.Done && m.poss[i].ok && m.poss[i].file == f.path && dx > x+8 {
 				c.text(dx, yy, dx+1, "●", Style{FG: m.color(i)})
@@ -1323,6 +1347,9 @@ func (m *Model) drawStatus(c *Canvas, y int, fp paneInfo) {
 		seg("● REC", Style{FG: t.Del(), Reverse: true, Bold: true})
 	} else if m.transcribing {
 		seg("STT…", Style{FG: t.Key(), BG: t.Seg()})
+	}
+	if len(m.conflicts) > 0 {
+		seg("⚠ "+plural(len(m.conflicts), "conflict"), Style{FG: t.Del(), Reverse: true, Bold: true})
 	}
 	if m.readOnly {
 		seg("READ-ONLY", Style{FG: t.Dim(), BG: t.Seg()})

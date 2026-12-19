@@ -52,9 +52,10 @@ type lineCount struct {
 
 // State is the git state of the project. Refresh reads it.
 type State struct {
-	Branch  string
-	Head    string
-	Changes map[string]Change // by path relative to Root
+	Branch    string
+	Head      string
+	Changes   map[string]Change // by path relative to Root
+	Worktrees map[string]string // canonical worktree path -> branch name
 
 	heads map[string]string // the HEAD of each other repository, by top level
 }
@@ -119,9 +120,16 @@ func git(dir string, args ...string) (string, error) {
 // because it does not change the fields of r. It uses the shared data only
 // under its lock.
 func (r *Repo) Refresh() State {
-	st := State{Changes: map[string]Change{}, heads: r.otherHeads()}
+	st := State{Changes: map[string]Change{}, Worktrees: map[string]string{}, heads: r.otherHeads()}
 	if !r.Git {
 		return st
+	}
+	if wts, err := ListWorktrees(r.Root); err == nil {
+		for _, wt := range wts {
+			if wt.Path != "" && wt.Branch != "" {
+				st.Worktrees[wt.Path] = wt.Branch
+			}
+		}
 	}
 	if out, err := git(r.Root, "branch", "--show-current"); err == nil {
 		st.Branch = strings.TrimSpace(out)
@@ -381,6 +389,26 @@ func (r *Repo) Inside(path string) bool {
 		return canon == r.Root || strings.HasPrefix(canon, r.Root+string(filepath.Separator))
 	}
 	return false
+}
+
+// BranchFor returns the checked-out branch name for dir using the cached
+// worktree table from the last Refresh, or "" when unknown.
+func (r *Repo) BranchFor(dir string) string {
+	if dir == "" || len(r.State.Worktrees) == 0 {
+		return ""
+	}
+	cand := canonicalPath(dir)
+	bestLen := -1
+	bestBranch := ""
+	for wtPath, branch := range r.State.Worktrees {
+		if cand == wtPath || strings.HasPrefix(cand, wtPath+string(filepath.Separator)) {
+			if len(wtPath) > bestLen {
+				bestLen = len(wtPath)
+				bestBranch = branch
+			}
+		}
+	}
+	return bestBranch
 }
 
 const (

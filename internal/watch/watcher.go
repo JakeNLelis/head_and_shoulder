@@ -12,10 +12,11 @@ import (
 
 // Options selects the sessions to watch.
 type Options struct {
-	Root  string        // project directory; sessions in it or below it match
-	All   bool          // watch the sessions of all projects
-	Since time.Duration // ignore sessions without activity in this period
-	Tail  int64         // bytes of each log to read at the start, 0 for 8 MiB
+	Root       string        // project directory; sessions in it or below it match
+	ExtraRoots []string      // additional directories (e.g. linked git worktrees) to match
+	All        bool          // watch the sessions of all projects
+	Since      time.Duration // ignore sessions without activity in this period
+	Tail       int64         // bytes of each log to read at the start, 0 for 8 MiB
 }
 
 // Snapshot is an immutable copy of all watched agents.
@@ -36,9 +37,10 @@ type source interface {
 
 // Watcher polls the session logs of all supported agents.
 type Watcher struct {
-	opt       Options
-	canonRoot string
-	sources   []source
+	opt        Options
+	canonRoot  string
+	extraRoots []string
+	sources    []source
 	sessions map[string]*session
 	// parked holds the sessions with no event in the Since period. The
 	// watcher does not poll them. A scan moves a session back when its log
@@ -67,9 +69,37 @@ func New(opt Options) *Watcher {
 	if r, err := filepath.EvalSymlinks(opt.Root); err == nil {
 		canon = r
 	}
-	w := &Watcher{opt: opt, canonRoot: canon, reload: make(chan struct{}, 1), scope: make(chan bool, 1)}
+	var extras []string
+	seen := map[string]bool{opt.Root: true, canon: true}
+	for _, er := range opt.ExtraRoots {
+		if er == "" {
+			continue
+		}
+		clean := filepath.Clean(filepath.FromSlash(er))
+		if !seen[clean] {
+			seen[clean] = true
+			extras = append(extras, clean)
+		}
+		if r, err := filepath.EvalSymlinks(clean); err == nil && !seen[r] {
+			seen[r] = true
+			extras = append(extras, r)
+		}
+	}
+	w := &Watcher{opt: opt, canonRoot: canon, extraRoots: extras, reload: make(chan struct{}, 1), scope: make(chan bool, 1)}
 	w.init()
 	return w
+}
+
+// allRoots returns the primary root, its canonical path, and any extra roots
+// (such as linked git worktrees).
+func (w *Watcher) allRoots() []string {
+	out := make([]string, 0, 2+len(w.extraRoots))
+	out = append(out, w.opt.Root)
+	if w.canonRoot != w.opt.Root {
+		out = append(out, w.canonRoot)
+	}
+	out = append(out, w.extraRoots...)
+	return out
 }
 
 // init drops all state. The sources start again with empty caches.
@@ -248,8 +278,9 @@ func (w *Watcher) clearNote(key string) {
 	}
 }
 
-// inRoot reports whether dir is the project root or a directory below it.
-// When the watcher watches all projects, each directory matches.
+// inRoot reports whether dir is the project root, an extra root (e.g. a linked
+// git worktree), or a directory below one of them. When the watcher watches all
+// projects, each directory matches.
 func (w *Watcher) inRoot(dir string) bool {
 	if dir == "" {
 		return false
@@ -258,14 +289,19 @@ func (w *Watcher) inRoot(dir string) bool {
 		return true
 	}
 	dir = filepath.Clean(filepath.FromSlash(dir))
-	if dir == w.opt.Root || strings.HasPrefix(dir, w.opt.Root+string(filepath.Separator)) {
-		return true
+	matchAny := func(d string) bool {
+		for _, root := range w.allRoots() {
+			if d == root || strings.HasPrefix(d, root+string(filepath.Separator)) {
+				return true
+			}
+		}
+		return false
 	}
-	if dir == w.canonRoot || strings.HasPrefix(dir, w.canonRoot+string(filepath.Separator)) {
+	if matchAny(dir) {
 		return true
 	}
 	if r, err := filepath.EvalSymlinks(dir); err == nil && r != dir {
-		return r == w.canonRoot || strings.HasPrefix(r, w.canonRoot+string(filepath.Separator))
+		return matchAny(r)
 	}
 	return false
 }

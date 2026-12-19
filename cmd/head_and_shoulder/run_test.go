@@ -69,3 +69,20 @@ func TestResolveRunProfile(t *testing.T) {
 		t.Fatal("expected error with no profile and no command")
 	}
 }
+
+func TestResolveRunProfilesMulti(t *testing.T) {
+	profs := map[string]agent.Profile{
+		"alpha": agent.GenericProfile("alpha-bin", nil),
+		"beta":  agent.GenericProfile("beta-bin", nil),
+	}
+	got, err := resolveRunProfiles(profs, []string{"alpha", "beta"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Command != "alpha-bin" || got[1].Command != "beta-bin" {
+		t.Fatalf("got = %+v", got)
+	}
+	if _, err := resolveRunProfiles(profs, []string{"alpha", "beta"}, []string{"override"}); err == nil {
+		t.Fatal("expected error combining multiple --profile with -- <command>")
+	}
+}

@@ -17,6 +17,15 @@ import (
 	"github.com/JakeNLelis/head_and_shoulder/internal/watch"
 )
 
+// stringList collects repeatable string flags (e.g. --profile a --profile b).
+type stringList []string
+
+func (s *stringList) String() string { return strings.Join(*s, ",") }
+func (s *stringList) Set(v string) error {
+	*s = append(*s, v)
+	return nil
+}
+
 // splitDashDash separates arguments before and after the first "--" token.
 func splitDashDash(args []string) (before, after []string, hasSep bool) {
 	for i, a := range args {
@@ -57,13 +66,43 @@ func resolveRunProfile(profiles map[string]agent.Profile, profileName string, cm
 	return prof, nil
 }
 
+// resolveRunProfiles resolves one or more agent profiles for "run".
+func resolveRunProfiles(profiles map[string]agent.Profile, profileNames []string, cmdArgs []string) ([]agent.Profile, error) {
+	if len(profileNames) <= 1 {
+		name := ""
+		if len(profileNames) == 1 {
+			name = profileNames[0]
+		}
+		p, err := resolveRunProfile(profiles, name, cmdArgs)
+		if err != nil {
+			return nil, err
+		}
+		return []agent.Profile{p}, nil
+	}
+	if len(cmdArgs) > 0 {
+		return nil, fmt.Errorf("cannot combine multiple --profile flags with a single -- <command...>")
+	}
+	out := make([]agent.Profile, 0, len(profileNames))
+	for _, name := range profileNames {
+		p, err := resolveRunProfile(profiles, name, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 func runCmd(args []string) {
 	flagArgs, cmdArgs, _ := splitDashDash(args)
 
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	profileName := fs.String("profile", "", "agent profile name from defaults or config.toml")
+	var profileNames stringList
+	fs.Var(&profileNames, "profile", "agent profile name from defaults or config.toml (repeatable)")
 	dirFlag := fs.String("dir", ".", "working directory for the agent and watcher")
 	listProfiles := fs.Bool("list", false, "list configured agent profiles and exit")
+	worktrees := fs.Bool("worktrees", false, "start each launched agent in its own git worktree and branch")
+	useResume := fs.Bool("resume", false, "use the profile's resume_command fallback instead of a PTY")
 	since := fs.Duration("since", time.Hour, "show sessions with activity in this period")
 	splits := fs.Bool("splits", false, "start with one split per agent")
 	signs := fs.Bool("signs", false, "show changes as signs instead of inline deleted lines")
@@ -72,10 +111,10 @@ func runCmd(args []string) {
 	readOnly := fs.Bool("read-only", false, "disable all agent control and microphone")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder run [--profile NAME] [flags] -- <command...>")
-		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --profile NAME [flags]")
+		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --profile NAME [--profile NAME2] [--worktrees] [flags]")
 		fmt.Fprintln(os.Stderr, "       head_and_shoulder run --list")
 		fmt.Fprintln(os.Stderr)
-		fmt.Fprintln(os.Stderr, "Launch a coding agent inside a PTY and open the TUI to watch and instruct it.")
+		fmt.Fprintln(os.Stderr, "Launch one or more coding agents inside PTYs (or via --resume) and open the TUI.")
 		fmt.Fprintln(os.Stderr)
 		fs.PrintDefaults()
 	}
@@ -104,7 +143,7 @@ func runCmd(args []string) {
 		os.Exit(2)
 	}
 
-	prof, err := resolveRunProfile(profiles, *profileName, cmdArgs)
+	launchProfiles, err := resolveRunProfiles(profiles, profileNames, cmdArgs)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
 		os.Exit(2)
@@ -136,20 +175,49 @@ func runCmd(args []string) {
 	}
 
 	r := repo.Open(dir)
+	if *worktrees && !r.Git {
+		fmt.Fprintln(os.Stderr, "head_and_shoulder run: --worktrees requires a git repository")
+		os.Exit(2)
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	ptyAgent, err := agent.StartPTY(ctx, prof, agent.PTYOptions{Dir: r.Root})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
-		os.Exit(1)
-	}
 	mgr := agent.NewManager()
-	mgr.Add(ptyAgent)
-	_ = mgr.StartFileWatch(r.Root)
 	defer mgr.CloseAll()
 
-	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
+	var createdWTs []repo.Worktree
+	for _, prof := range launchProfiles {
+		agentDir := r.Root
+		if *worktrees {
+			wt, err := repo.CreateWorktree(r.Root, prof.Name, "")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
+				os.Exit(1)
+			}
+			createdWTs = append(createdWTs, wt)
+			agentDir = wt.Path
+		}
+		var ctrl agent.Controlled
+		if *useResume {
+			ctrl, err = agent.StartResume(ctx, prof, agent.ResumeOptions{Dir: agentDir})
+		} else {
+			ctrl, err = agent.StartPTY(ctx, prof, agent.PTYOptions{Dir: agentDir})
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "head_and_shoulder run:", err)
+			os.Exit(1)
+		}
+		mgr.Add(ctrl)
+	}
+
+	extraRoots := worktreeRoots(r)
+	_ = mgr.StartFileWatch(r.Root)
+	for _, er := range extraRoots {
+		_ = mgr.AddFileWatch(er)
+	}
+
+	w := watch.New(watch.Options{Root: r.Root, ExtraRoots: extraRoots, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
 		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg),
@@ -160,6 +228,12 @@ func runCmd(args []string) {
 	go w.Run(ctx, func(s watch.Snapshot) { p.Send(ui.Snapshot(s)) })
 	_, err = p.Run()
 	cancel()
+	if len(createdWTs) > 0 {
+		fmt.Fprintln(os.Stderr, "head_and_shoulder: created git worktrees (kept so uncommitted work is not lost):")
+		for _, wt := range createdWTs {
+			fmt.Fprintf(os.Stderr, "  branch %-20s  %s\n", wt.Branch, wt.Path)
+		}
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
 		os.Exit(1)

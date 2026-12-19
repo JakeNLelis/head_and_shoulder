@@ -26,6 +26,7 @@ type fakeControlled struct {
 	approveErr  error
 	approved    []bool
 	resized     [][2]int
+	events      []watch.Event
 }
 
 func (f *fakeControlled) ID() string              { return f.id }
@@ -54,6 +55,7 @@ func (f *fakeControlled) WatchSnapshot(now time.Time) watch.Agent {
 		Cwd:       f.dir,
 		Started:   f.started,
 		Updated:   f.started,
+		Events:    f.events,
 		TurnEnded: !f.running,
 		Generic:   f.Tier() == 2,
 		EstStatus: watch.Active,

@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/JakeNLelis/head_and_shoulder/internal/agent"
 	"github.com/JakeNLelis/head_and_shoulder/internal/config"
 	"github.com/JakeNLelis/head_and_shoulder/internal/gate"
 	"github.com/JakeNLelis/head_and_shoulder/internal/repo"
@@ -45,6 +46,7 @@ func main() {
 	all := flag.Bool("all", false, "watch the agents of all projects, not only of dir")
 	hideDone := flag.Bool("hide-done", false, "hide the agents that are done")
 	readOnly := flag.Bool("read-only", false, "disable all agent control and microphone (watch-only mode)")
+	tmuxPane := flag.String("tmux-pane", "", "attach to an existing tmux pane target (Linux/macOS only)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: head_and_shoulder [flags] [dir]")
@@ -95,16 +97,46 @@ func main() {
 		os.Exit(2)
 	}
 
+	if *readOnly && *tmuxPane != "" {
+		fmt.Fprintln(os.Stderr, "head_and_shoulder: --read-only disables all agent control and cannot be combined with --tmux-pane")
+		os.Exit(2)
+	}
+
 	r := repo.Open(dir)
-	w := watch.New(watch.Options{Root: r.Root, All: *all, Since: *since})
+	extraRoots := worktreeRoots(r)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var mgr *agent.Manager
+	if !*readOnly {
+		profiles, err := agent.MergeProfiles(agent.DefaultProfiles(), cfg.Agents)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "head_and_shoulder: %s: %v\n", cfg.Path, err)
+			os.Exit(2)
+		}
+		attached, err := agent.AttachTmux(ctx, r.Root, extraRoots, profiles, *tmuxPane, "")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
+			os.Exit(2)
+		}
+		if len(attached) > 0 {
+			mgr = agent.NewManager()
+			for _, a := range attached {
+				mgr.Add(a)
+			}
+			defer mgr.CloseAll()
+		}
+	}
+
+	w := watch.New(watch.Options{Root: r.Root, ExtraRoots: extraRoots, All: *all, Since: *since})
 	m := ui.New(r, w, ui.Options{
 		Splits: *splits, Signs: *signs, All: *all, HideDone: *hideDone, Since: *since,
-		Keys: keys, Editor: editor(cfg), Gate: buildGate(cfg), ReadOnly: *readOnly,
+		Keys: keys, Editor: editor(cfg), Controller: mgr, Gate: buildGate(cfg), ReadOnly: *readOnly,
 		Recorder: rec, STT: stt,
 	})
 	p := tea.NewProgram(m)
 
-	ctx, cancel := context.WithCancel(context.Background())
 	go w.Run(ctx, func(s watch.Snapshot) { p.Send(ui.Snapshot(s)) })
 	_, err = p.Run()
 	cancel()
@@ -112,6 +144,24 @@ func main() {
 		fmt.Fprintln(os.Stderr, "head_and_shoulder:", err)
 		os.Exit(1)
 	}
+}
+
+// worktreeRoots returns paths of any linked git worktrees of r (excluding r.Root).
+func worktreeRoots(r *repo.Repo) []string {
+	if !r.Git {
+		return nil
+	}
+	wts, err := repo.ListWorktrees(r.Root)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, wt := range wts {
+		if wt.Path != "" && wt.Path != r.Root {
+			out = append(out, wt.Path)
+		}
+	}
+	return out
 }
 
 // parseArgs parses the flags in args, also the flags after the dir
