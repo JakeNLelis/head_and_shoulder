@@ -32,10 +32,10 @@ Watch any coding agent work and talk to it in real time via the `hs` CLI. A cros
 ## Install
 
 ### Download a release binary
-Prebuilt binaries and `checksums.txt` are published via GoReleaser for:
-- `linux/amd64`, `linux/arm64`
-- `darwin/amd64`, `darwin/arm64`
-- `windows/amd64`
+Download the latest prebuilt binary (`hs` / `hs.exe`) and `checksums.txt` from [GitHub Releases](https://github.com/JakeNLelis/head_and_shoulder/releases/latest) (see [CHANGELOG.md](CHANGELOG.md) for release notes):
+- `linux/amd64`, `linux/arm64` (`.tar.gz`)
+- `darwin/amd64`, `darwin/arm64` (`.tar.gz`)
+- `windows/amd64` (`.zip`)
 
 ### Install with Go (Go 1.24+)
 ```bash

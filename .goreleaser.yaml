@@ -4,7 +4,6 @@ project_name: head_and_shoulder
 
 before:
   hooks:
-    - go mod tidy
     - go vet ./...
 
 builds:
@@ -26,6 +25,8 @@ builds:
 
 archives:
   - id: default
+    ids:
+      - hs
     formats:
       - tar.gz
     format_overrides:
@@ -36,15 +37,34 @@ archives:
     files:
       - LICENSE
       - README.md
+      - CHANGELOG.md
 
 checksum:
   name_template: checksums.txt
   algorithm: sha256
 
+release:
+  draft: false
+  prerelease: auto
+
 changelog:
   sort: asc
+  groups:
+    - title: Features
+      regexp: "^feat"
+      order: 0
+    - title: Bug Fixes
+      regexp: "^fix"
+      order: 1
+    - title: Refactors & CLI
+      regexp: "^refactor"
+      order: 2
+    - title: Documentation
+      regexp: "^docs"
+      order: 3
+    - title: Other
+      order: 999
   filters:
     exclude:
-      - "^docs:"
       - "^test:"
       - "^chore:"
