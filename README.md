@@ -52,8 +52,8 @@ When you ask an AI agent to run commands, debug a local app, or fill out web for
 
 | Key | Transport | Auth | Remote / Cross-Device Access |
 |---|---|---|---|
-| `u` | **Unix socket** (`unix`, default) | `0600` local file | Prints ready-to-copy `ssh -N -R /tmp/hs-<session>.sock:<local-sock> REMOTE` |
-| `h` | **Localhost** (`localhost`) | 192-bit Bearer token | Binds `127.0.0.1:<port>` + prints `ssh -N -R <port>:127.0.0.1:<port> REMOTE` |
+| `u` | **Unix socket** (`unix`, default on Linux/macOS) | `0600` local file | Local OS only (on Linux/macOS prints `ssh -N -R`; on Windows use `localhost` for WSL/SSH) |
+| `h` | **Localhost** (`localhost`, default on Windows) | 192-bit Bearer token | Binds `127.0.0.1:<port>` — works across native Windows, WSL 2, Docker, and `ssh -N -R <port>:127.0.0.1:<port> REMOTE` |
 | `*` | **All interfaces** (`all`) | 192-bit Bearer token | Binds `0.0.0.0:<port>` for agents on your LAN |
 | `t` | **Tailscale** (`tailscale`) | 192-bit Bearer token | Detects your Tailscale IPv4 (`100.x.y.z`) and binds exclusively to it |
 | `k` | **Tailcat** (`tailcat`) | Ephemeral WireGuard + 256-bit PSK **and** Bearer token | Runs `tailcat serve --key=new <port>` — P2P encrypted across NATs with **no Tailscale account required**. Remote agents use `tailcat socks <tc-addr> curl ...` or `tailcat forward <tc-addr> <port>`. |

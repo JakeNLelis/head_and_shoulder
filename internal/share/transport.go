@@ -89,14 +89,35 @@ func SocketPathFor(session string) string {
 	return filepath.Join(base, "head_and_shoulder", "sessions", session, "sock")
 }
 
+// DefaultVia returns the most reliable default transport for the current OS:
+// localhost on Windows (works across native PowerShell/CMD, WSL 2, Docker, and
+// SSH -R without drive-letter colon issues) and unix socket on Linux/macOS.
+func DefaultVia() ViaKind {
+	if runtime.GOOS == "windows" {
+		return ViaLocalhost
+	}
+	return ViaUnix
+}
+
+func localCurlBin() string {
+	if runtime.GOOS == "windows" {
+		return "curl.exe"
+	}
+	return "curl"
+}
+
 // Listen binds the requested transport and computes the exact curl & SSH
 // reverse-forwarding commands for local and remote agents.
 func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 	if session == "" {
 		session = GenerateSessionName()
 	}
+	if via == "" {
+		via = DefaultVia()
+	}
+	curlBin := localCurlBin()
 	switch via {
-	case "", ViaUnix:
+	case ViaUnix:
 		sockPath := SocketPathFor(session)
 		if err := os.MkdirAll(filepath.Dir(sockPath), 0o700); err != nil {
 			return nil, fmt.Errorf("create socket directory: %w", err)
@@ -108,14 +129,20 @@ func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 		}
 		_ = os.Chmod(sockPath, 0o600)
 		remoteSock := "/tmp/hs-" + session + ".sock"
+		sshFwd := fmt.Sprintf("ssh -N -R %s:%s REMOTE", remoteSock, sockPath)
+		if runtime.GOOS == "windows" {
+			// OpenSSH -R cannot parse Windows drive-letter colons (C:\...) in
+			// local socket paths; guide users to localhost for SSH forwarding.
+			sshFwd = ""
+		}
 		return &ListenerInfo{
 			Via:        ViaUnix,
 			Session:    session,
 			Listener:   ln,
 			SocketPath: sockPath,
 			DisplayURL: "http://hs",
-			CurlCmd:    fmt.Sprintf("curl -s --unix-socket \"%s\" http://hs/", sockPath),
-			SSHForward: fmt.Sprintf("ssh -N -R %s:%s REMOTE", remoteSock, sockPath),
+			CurlCmd:    fmt.Sprintf("%s -s --unix-socket \"%s\" http://hs/", curlBin, sockPath),
+			SSHForward: sshFwd,
 			RemoteCurl: fmt.Sprintf("curl -s --unix-socket %s http://hs/", remoteSock),
 		}, nil
 
@@ -136,7 +163,7 @@ func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 			Addr:       bound,
 			DisplayURL: baseURL,
 			Token:      tok,
-			CurlCmd:    fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s/", tok, baseURL),
+			CurlCmd:    fmt.Sprintf("%s -s -H \"Authorization: Bearer %s\" %s/", curlBin, tok, baseURL),
 			SSHForward: fmt.Sprintf("ssh -N -R %s:127.0.0.1:%s REMOTE", p, p),
 			RemoteCurl: fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" http://127.0.0.1:%s/", tok, p),
 		}, nil
@@ -161,7 +188,7 @@ func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 			Addr:       ln.Addr().String(),
 			DisplayURL: baseURL,
 			Token:      tok,
-			CurlCmd:    fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s/", tok, baseURL),
+			CurlCmd:    fmt.Sprintf("%s -s -H \"Authorization: Bearer %s\" %s/", curlBin, tok, baseURL),
 			SSHForward: "",
 			RemoteCurl: fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s/", tok, baseURL),
 		}, nil
@@ -186,7 +213,7 @@ func Listen(via ViaKind, session string, port int) (*ListenerInfo, error) {
 			Addr:       bound,
 			DisplayURL: baseURL,
 			Token:      tok,
-			CurlCmd:    fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s/", tok, baseURL),
+			CurlCmd:    fmt.Sprintf("%s -s -H \"Authorization: Bearer %s\" %s/", curlBin, tok, baseURL),
 			SSHForward: "",
 			RemoteCurl: fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s/", tok, baseURL),
 		}, nil

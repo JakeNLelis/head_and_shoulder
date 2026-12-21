@@ -3,6 +3,19 @@
 All notable changes to **head_and_shoulder** (`hs`) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+- **Windows default transport & cross-environment connectivity (`internal/share`):**
+  - Default transport on Windows is now **`localhost`** (`127.0.0.1:<port>` + 192-bit Bearer token) instead of Windows `AF_UNIX`, so local agents in PowerShell, CMD, Git Bash, **WSL 2**, Docker, and `ssh -N -R` work out of the box without Windows `AF_UNIX` kernel-boundary or OpenSSH `C:\` drive-letter colon failures. Linux and macOS continue to default to `unix`.
+  - Emits `curl.exe` for local Windows commands so Windows PowerShell 5.1's `curl` (`Invoke-WebRequest`) alias never breaks copied snippets.
+  - Removed host-side `ssh -N -R ... REMOTE` placeholders from `AgentPrompt()` (kept in the TUI for the human) so pasted prompts never trick AI agents into asking for `REMOTE`.
+  - Added an automatic live HTTP `/status` self-health-check in `StartSession` before presenting a session as active.
+- **End-to-end connectivity test suite (`internal/share/live_connectivity_test.go`):**
+  - Added real `curl` / `curl.exe` end-to-end tests exercising Unix socket, localhost Bearer auth, LAN (`0.0.0.0`), read-only `403` enforcement, and `StartSession` self-checks on Linux, macOS, and Windows CI (plus opt-in `HS_LIVE_TAILCAT=1` live Tailcat tunnel test).
+
+---
+
 ## [0.1.2] - 2026-12-19
 
 ### Added
@@ -66,6 +79,7 @@ Major architectural pivot aligning **Head & Shoulder** (`hs`) with its intended 
 
 Initial cross-platform release of **head_and_shoulder** (`hs`), forked from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT) with voice, routing, safety-gate, and double-`Esc` emergency stop ideas inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; zero code copied).
 
+[0.1.3]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.3
 [0.1.2]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.2
 [0.1.1]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.1
 [0.1.0]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.0

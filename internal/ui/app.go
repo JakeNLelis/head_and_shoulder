@@ -135,7 +135,7 @@ func New(ctx context.Context, opt Options) *Model {
 	}
 	via := opt.Via
 	if via == "" {
-		via = share.ViaUnix
+		via = share.DefaultVia()
 	}
 	sess := opt.Session
 	if sess == "" {
@@ -813,8 +813,8 @@ func (m *Model) renderSetup() string {
 	switch m.via {
 	case share.ViaUnix:
 		fmt.Fprintf(&b, "  %scurl -s --unix-socket \"%s\" http://hs/%s\n", ansiBold, m.previewSock, ansiReset)
-		fmt.Fprintf(&b, "  %sForward to a remote machine: ssh -N -R /tmp/hs-%s.sock:%s REMOTE%s\n\n",
-			ansiDim, m.session, m.previewSock, ansiReset)
+		fmt.Fprintf(&b, "  %sLocal OS only (for WSL / SSH / remote agents, choose [h] localhost, [t] tailscale, or [k] tailcat)%s\n\n",
+			ansiDim, ansiReset)
 	case share.ViaLocalhost:
 		fmt.Fprintf(&b, "  %sWill bind 127.0.0.1:<port> with a fresh Bearer token (supports ssh -N -R)%s\n\n", ansiDim, ansiReset)
 	case share.ViaAll:
@@ -969,7 +969,7 @@ func (m *Model) renderSession() string {
 		if info.Via == share.ViaTailcat {
 			fmt.Fprintf(&b, "  %sOr forward: %s%s\n", ansiDim, info.SSHForward, ansiReset)
 		} else {
-			fmt.Fprintf(&b, "  %sSSH remote: %s%s\n", ansiDim, info.SSHForward, ansiReset)
+			fmt.Fprintf(&b, "  %sSSH remote (run on THIS machine): %s%s\n", ansiDim, info.SSHForward, ansiReset)
 		}
 	}
 

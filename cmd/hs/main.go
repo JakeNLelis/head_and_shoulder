@@ -151,7 +151,7 @@ func resolveShareDefaults(cfg config.Config, set map[string]bool, target, via st
 		via = *cfg.Share.Via
 	}
 	if via == "" {
-		via = string(share.ViaUnix)
+		via = string(share.DefaultVia())
 	}
 	if !set["port"] && cfg.Share.Port != nil {
 		port = *cfg.Share.Port

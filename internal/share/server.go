@@ -118,7 +118,9 @@ func (s *Server) record(method, path string, status int, detail string, blocked 
 }
 
 // AgentPrompt returns the concise connection instruction to paste into any
-// coding agent (local or remote).
+// coding agent (local or remote). It intentionally omits host-side `ssh -N -R
+// ... REMOTE` commands (which are shown in the TUI for the human) so agents
+// never get tricked into trying to run SSH with a placeholder host.
 func (s *Server) AgentPrompt() string {
 	mode := "read-write"
 	if s.ReadOnly() {
@@ -129,13 +131,13 @@ func (s *Server) AgentPrompt() string {
 	if s.info.Via == ViaTailcat {
 		fmt.Fprintf(&b, "Operate ONLY through this endpoint over Tailcat (WireGuard P2P, no account needed). Read the API guide first:\n%s\n", s.info.CurlCmd)
 		if s.info.SSHForward != "" {
-			fmt.Fprintf(&b, "\nOr forward a local port on the remote machine:\n%s\nThen run:\n%s\n", s.info.SSHForward, s.info.RemoteCurl)
+			fmt.Fprintf(&b, "\nOr forward a local port first:\n%s\nThen run:\n%s\n", s.info.SSHForward, s.info.RemoteCurl)
 		}
 		return b.String()
 	}
 	fmt.Fprintf(&b, "Operate ONLY through this endpoint. Read the API guide first:\n%s\n", s.info.CurlCmd)
-	if s.info.SSHForward != "" {
-		fmt.Fprintf(&b, "\nFrom another machine, forward first:\n%s\nThen run:\n%s\n", s.info.SSHForward, s.info.RemoteCurl)
+	if s.info.Via == ViaUnix || s.info.Via == ViaLocalhost {
+		b.WriteString("\nNote: if you are running in a different OS/container/remote machine and cannot reach this local endpoint, ask the user to restart hs with [h] localhost (for WSL/SSH), [t] tailscale, or [k] tailcat.\n")
 	}
 	return b.String()
 }
@@ -228,13 +230,14 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) curlPrefix() string {
+	curlBin := localCurlBin()
 	switch s.info.Via {
 	case ViaUnix:
-		return fmt.Sprintf("curl -s --unix-socket \"%s\" http://hs", s.info.SocketPath)
+		return fmt.Sprintf("%s -s --unix-socket \"%s\" http://hs", curlBin, s.info.SocketPath)
 	case ViaTailcat:
 		return fmt.Sprintf("tailcat socks %s curl -s -H \"Authorization: Bearer %s\" %s", s.info.TailcatAddr, s.info.Token, s.info.DisplayURL)
 	default:
-		return fmt.Sprintf("curl -s -H \"Authorization: Bearer %s\" %s", s.info.Token, s.info.DisplayURL)
+		return fmt.Sprintf("%s -s -H \"Authorization: Bearer %s\" %s", curlBin, s.info.Token, s.info.DisplayURL)
 	}
 }
 

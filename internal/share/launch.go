@@ -3,7 +3,10 @@ package share
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/http"
 	"strings"
+	"time"
 )
 
 // LaunchOptions configures StartSession.
@@ -85,5 +88,63 @@ func StartSession(ctx context.Context, opts LaunchOptions) (*Server, error) {
 		}
 		return nil, err
 	}
+	if err := verifyServerReachable(ctx, info); err != nil {
+		_ = srv.Close()
+		return nil, fmt.Errorf("shared session listener self-check failed: %w", err)
+	}
 	return srv, nil
+}
+
+// verifyServerReachable confirms the newly started HTTP server is genuinely
+// accepting connections on its Unix socket or local TCP address before
+// presenting the connection prompt to the user.
+func verifyServerReachable(ctx context.Context, info *ListenerInfo) error {
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	var client *http.Client
+	var targetURL string
+	if info.Via == ViaUnix {
+		client = &http.Client{
+			Timeout: 2 * time.Second,
+			Transport: &http.Transport{
+				DialContext: func(dctx context.Context, _, _ string) (net.Conn, error) {
+					var d net.Dialer
+					return d.DialContext(dctx, "unix", info.SocketPath)
+				},
+			},
+		}
+		targetURL = "http://hs/status"
+	} else {
+		client = &http.Client{Timeout: 2 * time.Second}
+		addr := info.Addr
+		// If bound to 0.0.0.0:<port>, probe 127.0.0.1:<port> locally.
+		if host, port, err := net.SplitHostPort(addr); err == nil && (host == "" || host == "0.0.0.0" || host == "::") {
+			addr = "127.0.0.1:" + port
+		}
+		targetURL = "http://" + addr + "/status"
+	}
+
+	var lastErr error
+	for i := 0; i < 10; i++ {
+		req, err := http.NewRequestWithContext(cctx, http.MethodGet, targetURL, nil)
+		if err != nil {
+			return err
+		}
+		if info.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+info.Token)
+		}
+		resp, err := client.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+		} else {
+			lastErr = err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return lastErr
 }

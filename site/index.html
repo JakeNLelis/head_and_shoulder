@@ -1199,7 +1199,7 @@ footer {
 
         <div class="cta-row">
           <a class="btn-primary" href="#quickstart">Quickstart →</a>
-          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.2)</a>
+          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.3)</a>
           <a class="btn-secondary" href="#demo">Try Interactive Demo</a>
           <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a>
         </div>
@@ -1438,15 +1438,15 @@ hs run -- aider --no-auto-commits</code></pre>
             <tbody>
               <tr>
                 <td><span class="keycap">u</span></td>
-                <td><strong>Unix socket</strong> (<code>unix</code>, default)</td>
+                <td><strong>Unix socket</strong> (<code>unix</code>, default on Linux/macOS)</td>
                 <td><code>0600</code> local socket file</td>
-                <td>Prints ready-to-copy <code>ssh -N -R /tmp/hs-&lt;session&gt;.sock:&lt;local-sock&gt; REMOTE</code></td>
+                <td>Local OS only; on Linux/macOS prints <code>ssh -N -R /tmp/hs-&lt;session&gt;.sock:&lt;local-sock&gt; REMOTE</code></td>
               </tr>
               <tr>
                 <td><span class="keycap">h</span></td>
-                <td><strong>Localhost</strong> (<code>localhost</code>)</td>
+                <td><strong>Localhost</strong> (<code>localhost</code>, default on Windows)</td>
                 <td>192-bit constant-time Bearer token</td>
-                <td>Binds <code>127.0.0.1:&lt;port&gt;</code> + prints <code>ssh -N -R &lt;port&gt;:127.0.0.1:&lt;port&gt; REMOTE</code></td>
+                <td>Binds <code>127.0.0.1:&lt;port&gt;</code> — works across native Windows, WSL 2, Docker, and <code>ssh -N -R</code></td>
               </tr>
               <tr>
                 <td><span class="keycap">*</span></td>

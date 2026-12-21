@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -39,8 +40,11 @@ func TestUnixSocketShareAndSSHForwardHint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Listen(ViaUnix): %v", err)
 	}
-	if !strings.Contains(info.SSHForward, "ssh -N -R") {
-		t.Fatalf("expected ssh -N -R hint, got %q", info.SSHForward)
+	if runtime.GOOS != "windows" && !strings.Contains(info.SSHForward, "ssh -N -R") {
+		t.Fatalf("expected ssh -N -R hint on Unix, got %q", info.SSHForward)
+	}
+	if runtime.GOOS == "windows" && info.SSHForward != "" {
+		t.Fatalf("Windows unix socket should not emit broken drive-letter ssh -N -R, got %q", info.SSHForward)
 	}
 
 	ft := &fakeTerm{screen: "hello from shared terminal\n"}
