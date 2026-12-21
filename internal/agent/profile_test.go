@@ -106,7 +106,6 @@ func TestMergeProfilesValidationErrors(t *testing.T) {
 		{"[agents.x]\npaste = \"magic\"\n", "paste must be"},
 		{"[agents.x]\nsubmit = \"\"\n", "submit sequence must not be empty"},
 		{"[agents.x]\ninterrupt = \"\"\n", "interrupt sequence must not be empty"},
-		{"[agents.x]\nresume_command = \"x --last\"\n", "invalid resume_command"},
 	}
 	for _, tc := range cases {
 		cfg, err := config.Parse([]byte(tc.toml))

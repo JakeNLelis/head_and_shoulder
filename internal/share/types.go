@@ -50,6 +50,16 @@ type Event struct {
 	Blocked bool
 }
 
+// Instruction is one voice or text command sent by the user from hs to a
+// connected remote (or local) agent over GET /next.
+type Instruction struct {
+	ID     int64     `json:"id"`
+	Source string    `json:"source"` // "voice", "text", or "stop"
+	Text   string    `json:"text"`
+	Stop   bool      `json:"stop,omitempty"`
+	Time   time.Time `json:"time"`
+}
+
 // TabInfo describes one open tab in a shared browser.
 type TabInfo struct {
 	ID    string `json:"id"`
@@ -72,12 +82,16 @@ type TerminalTarget interface {
 type BrowserTarget interface {
 	Label() string
 	Tabs(ctx context.Context) ([]TabInfo, error)
+	Snapshot(ctx context.Context, tabID string) (string, error)
 	PageText(ctx context.Context, tabID string) (string, error)
 	Screenshot(ctx context.Context, tabID string) ([]byte, error)
 	OpenTab(ctx context.Context, url string) (TabInfo, error)
 	Navigate(ctx context.Context, tabID, url string) error
 	Click(ctx context.Context, tabID, selector string) error
 	Type(ctx context.Context, tabID, selector, text string) error
+	Press(ctx context.Context, tabID, key string) error
+	Scroll(ctx context.Context, tabID, direction string, amount int, selector string) error
+	Select(ctx context.Context, tabID, selector, value string) error
 	Eval(ctx context.Context, tabID, script string) (string, error)
 	CloseTab(ctx context.Context, tabID string) error
 	Close() error

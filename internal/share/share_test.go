@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coder/websocket"
 
@@ -448,5 +449,166 @@ func TestBrowserWebSocketCDPAndTabScopeIsolation(t *testing.T) {
 	}
 	if err := b.CloseTab(context.Background(), "AGENT_TAB_1"); err != nil {
 		t.Fatalf("CloseTab(AGENT_TAB_1): %v", err)
+	}
+}
+
+func TestRemoteVoiceInstructionLongPollAndEmergencyStop(t *testing.T) {
+	info, err := Listen(ViaLocalhost, "test-voice-queue", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := NewServer(info, &fakeTerm{screen: "ok"}, nil, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// Start a long-polling remote agent waiting on GET /next?wait=5.
+	type nextResp struct {
+		inst Instruction
+		code int
+		err  error
+	}
+	ch := make(chan nextResp, 1)
+	go func() {
+		req, _ := http.NewRequest(http.MethodGet, info.DisplayURL+"/next?wait=5", nil)
+		req.Header.Set("Authorization", "Bearer "+info.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			ch <- nextResp{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		var inst Instruction
+		_ = json.NewDecoder(resp.Body).Decode(&inst)
+		ch <- nextResp{inst: inst, code: resp.StatusCode}
+	}()
+
+	// Wait briefly until RemoteListening() reports the waiter is attached.
+	deadline := time.Now().Add(2 * time.Second)
+	for !srv.RemoteListening() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !srv.RemoteListening() {
+		t.Fatal("expected RemoteListening() == true while agent is long-polling /next")
+	}
+
+	// Enqueue a voice command -> wakes the long-poll immediately.
+	srv.EnqueueInstruction("open github and check my PRs", true)
+	got := <-ch
+	if got.err != nil || got.code != 200 || got.inst.Source != "voice" || got.inst.Text != "open github and check my PRs" {
+		t.Fatalf("GET /next = %+v", got)
+	}
+
+	// Remote agent posts a status reply via POST /reply.
+	req, _ := http.NewRequest(http.MethodPost, info.DisplayURL+"/reply", strings.NewReader(`{"text":"Opened your PRs"}`))
+	req.Header.Set("Authorization", "Bearer "+info.Token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("POST /reply err=%v resp=%v", err, resp)
+	}
+	resp.Body.Close()
+	if srv.LastReply() != "Opened your PRs" {
+		t.Fatalf("LastReply = %q", srv.LastReply())
+	}
+
+	// SignalEmergencyStop locks READ-ONLY and enqueues a Stop instruction.
+	srv.SignalEmergencyStop()
+	if !srv.ReadOnly() {
+		t.Fatal("expected ReadOnly() == true after SignalEmergencyStop")
+	}
+	req2, _ := http.NewRequest(http.MethodGet, info.DisplayURL+"/next?wait=0", nil)
+	req2.Header.Set("Authorization", "Bearer "+info.Token)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stopInst Instruction
+	_ = json.NewDecoder(resp2.Body).Decode(&stopInst)
+	resp2.Body.Close()
+	if !stopInst.Stop || stopInst.Source != "stop" {
+		t.Fatalf("expected stop instruction, got %+v", stopInst)
+	}
+}
+
+func TestBrowserSnapshotRefPressScrollSelectEndpoints(t *testing.T) {
+	var ts *httptest.Server
+	ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/json/list":
+			wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/devtools/page/T1"
+			_ = json.NewEncoder(w).Encode([]cdpTarget{
+				{ID: "T1", Type: "page", Title: "Demo", URL: "https://example.com", WebSocketDebuggerURL: wsURL},
+			})
+		case "/devtools/page/T1":
+			conn, err := websocket.Accept(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer conn.Close(websocket.StatusNormalClosure, "")
+			_, raw, err := conn.Read(r.Context())
+			if err != nil {
+				return
+			}
+			var req struct {
+				ID     int64          `json:"id"`
+				Method string         `json:"method"`
+				Params map[string]any `json:"params"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			expr, _ := req.Params["expression"].(string)
+			val := "OK"
+			if strings.Contains(expr, "data-hs-ref") && strings.Contains(expr, "Interactive Elements") {
+				val = "Title: Demo\n- button \"Sign in\" [ref=@e1]"
+			}
+			out, _ := json.Marshal(map[string]any{"id": req.ID, "result": map[string]any{"result": map[string]any{"type": "string", "value": val}}})
+			_ = conn.Write(r.Context(), websocket.MessageText, out)
+		}
+	}))
+	defer ts.Close()
+
+	b, err := StartCDPBrowser(context.Background(), CDPOptions{Label: "Chrome", CDPURL: ts.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := Listen(ViaLocalhost, "test-browser-refs", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := NewServer(info, nil, b, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	do := func(method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, info.DisplayURL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+info.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode, string(raw)
+	}
+
+	if code, body := do("GET", "/snapshot?tab=T1", ""); code != 200 || !strings.Contains(body, "[ref=@e1]") {
+		t.Fatalf("GET /snapshot = %d %q", code, body)
+	}
+	if code, body := do("POST", "/click", `{"tab":"T1","ref":"@e1"}`); code != 200 {
+		t.Fatalf("POST /click ref = %d %q", code, body)
+	}
+	if code, body := do("POST", "/type", `{"tab":"T1","ref":"@e2","text":"hello"}`); code != 200 {
+		t.Fatalf("POST /type ref = %d %q", code, body)
+	}
+	if code, body := do("POST", "/press", `{"tab":"T1","key":"Enter"}`); code != 200 {
+		t.Fatalf("POST /press = %d %q", code, body)
+	}
+	if code, body := do("POST", "/scroll", `{"tab":"T1","direction":"down","amount":500}`); code != 200 {
+		t.Fatalf("POST /scroll = %d %q", code, body)
+	}
+	if code, body := do("POST", "/select", `{"tab":"T1","ref":"@e3","value":"US"}`); code != 200 {
+		t.Fatalf("POST /select = %d %q", code, body)
 	}
 }

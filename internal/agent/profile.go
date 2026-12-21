@@ -28,7 +28,6 @@ type Profile struct {
 	Interrupt       string // bytes sent to interrupt a running turn
 	ApproveYes      string // bytes sent to approve a prompt (empty = unsupported)
 	ApproveNo       string // bytes sent to deny a prompt (empty = unsupported)
-	ResumeCommand   string // optional template with {text} placeholder
 	InstallLinux    string // official Linux install command (prompted [y/N] if binary missing)
 	InstallDarwin   string // official macOS install command (prompted [y/N] if binary missing)
 	InstallWindows  string // official Windows PowerShell install command (prompted [y/N] if binary missing)
@@ -56,11 +55,6 @@ func (p Profile) Validate() error {
 	}
 	if p.Interrupt == "" {
 		return fmt.Errorf("agent profile %q: interrupt sequence must not be empty", p.Name)
-	}
-	if strings.TrimSpace(p.ResumeCommand) != "" {
-		if _, _, err := ParseResumeTemplate(p.ResumeCommand, "probe"); err != nil {
-			return fmt.Errorf("agent profile %q: invalid resume_command: %w", p.Name, err)
-		}
 	}
 	return nil
 }
@@ -239,9 +233,6 @@ func MergeProfiles(base map[string]Profile, overrides map[string]config.AgentPro
 		}
 		if ov.ApproveNo != nil {
 			p.ApproveNo = *ov.ApproveNo
-		}
-		if ov.ResumeCommand != nil {
-			p.ResumeCommand = *ov.ResumeCommand
 		}
 		if ov.InstallLinux != nil {
 			p.InstallLinux = *ov.InstallLinux

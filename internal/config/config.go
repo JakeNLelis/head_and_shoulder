@@ -1,7 +1,6 @@
-// Package config reads the optional config file of shoulder. The file is
-// TOML. shoulder reads the part of TOML that the file needs: comments, the
-// [keys] table, and settings with a string, a boolean or an array of
-// strings as the value.
+// Package config reads the optional TOML configuration file for Head &
+// Shoulder (`config.toml`). It supports [share], [share.browsers.<name>],
+// [gate], [voice], and [agents.<name>] tables with strict validation.
 package config
 
 import (
@@ -15,15 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 )
-
-// Binding is one setting of the [keys] table: an action and its keys.
-type Binding struct {
-	Action string
-	Keys   []string
-	Line   int
-}
 
 // AgentProfile holds the raw settings from one [agents.<name>] table in
 // config.toml. Nil pointers mark fields that were not set in the file so they
@@ -33,13 +24,11 @@ type AgentProfile struct {
 	Line            int
 	Command         *string
 	Args            *[]string
-	LogParser       *string
 	Paste           *string
 	Submit          *string
 	Interrupt       *string
 	ApproveYes      *string
 	ApproveNo       *string
-	ResumeCommand   *string
 	InstallLinux    *string
 	InstallDarwin   *string
 	InstallWindows  *string
@@ -83,38 +72,22 @@ type VoiceConfig struct {
 	APIKeyEnv   *string
 }
 
-// Config is the content of the config file. The settings before the first
-// table are the defaults of the flags. A nil pointer is a setting that the
-// file does not set.
+// Config is the parsed contents of config.toml.
 type Config struct {
 	Path   string
-	Keys   []Binding
 	Agents map[string]AgentProfile
 	Gate   GateConfig
 	Voice  VoiceConfig
 	Share  ShareConfig
-
-	Since    *time.Duration
-	All      *bool
-	Signs    *bool
-	Splits   *bool
-	HideDone *bool
-	Editor   string
 }
 
-// settings lists the names of the settings before the first table.
-var settings = []string{"since", "all", "signs", "splits", "hide_done", "editor"}
-
 // Path returns the path of the config file. It reports true when the user
-// set the path with HS_CONFIG, HEAD_AND_SHOULDER_CONFIG, or SHOULDER_CONFIG.
+// explicitly set HS_CONFIG or HEAD_AND_SHOULDER_CONFIG.
 func Path() (string, bool) {
 	if p := os.Getenv("HS_CONFIG"); p != "" {
 		return p, true
 	}
 	if p := os.Getenv("HEAD_AND_SHOULDER_CONFIG"); p != "" {
-		return p, true
-	}
-	if p := os.Getenv("SHOULDER_CONFIG"); p != "" {
 		return p, true
 	}
 	dir := os.Getenv("XDG_CONFIG_HOME")
@@ -174,7 +147,7 @@ func Parse(b []byte) (Config, error) {
 			agentName = ""
 			browserName = ""
 			switch {
-			case table == "keys", table == "gate", table == "voice", table == "share":
+			case table == "gate", table == "voice", table == "share":
 			case strings.HasPrefix(table, "share.browsers."):
 				bn := strings.TrimSpace(strings.TrimPrefix(table, "share.browsers."))
 				if !bareKey.MatchString(bn) {
@@ -200,7 +173,7 @@ func Parse(b []byte) (Config, error) {
 					c.Agents[agentName] = AgentProfile{Name: agentName, Line: n}
 				}
 			default:
-				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [keys], [gate], [voice], [share], [share.browsers.<name>], and [agents.<name>]", n, table)
+				return c, fmt.Errorf("line %d: unknown table [%s]. The tables are [share], [share.browsers.<name>], [gate], [voice], and [agents.<name>]", n, table)
 			}
 			continue
 		}
@@ -214,14 +187,6 @@ func Parse(b []byte) (Config, error) {
 		}
 		seen[table+"."+name] = n
 		rest = strings.TrimSpace(rest)
-		if table == "keys" {
-			vals, err := values(rest)
-			if err != nil {
-				return c, fmt.Errorf("line %d: %s: %v", n, name, err)
-			}
-			c.Keys = append(c.Keys, Binding{Action: name, Keys: vals, Line: n})
-			continue
-		}
 		if table == "gate" {
 			if err := c.Gate.set(name, rest); err != nil {
 				return c, fmt.Errorf("line %d: %s", n, err)
@@ -256,60 +221,14 @@ func Parse(b []byte) (Config, error) {
 			c.Agents[agentName] = ap
 			continue
 		}
-		if err := c.set(name, rest); err != nil {
-			return c, fmt.Errorf("line %d: %s", n, err)
-		}
+		return c, fmt.Errorf("line %d: setting %q must appear under a table ([share], [gate], [voice], or [agents.<name>])", n, name)
 	}
 	return c, nil
 }
 
-// set stores one setting from before the first table.
-func (c *Config) set(name, raw string) error {
-	flag := func(p **bool) error {
-		v, rest, ok := boolean(raw)
-		if !ok || !isComment(rest) {
-			return fmt.Errorf("%s: write true or false", name)
-		}
-		*p = &v
-		return nil
-	}
-	switch name {
-	case "all":
-		return flag(&c.All)
-	case "signs":
-		return flag(&c.Signs)
-	case "splits":
-		return flag(&c.Splits)
-	case "hide_done":
-		return flag(&c.HideDone)
-	case "since", "editor":
-		if raw == "" {
-			return fmt.Errorf("%s: the value is missing", name)
-		}
-		v, rest, err := str(raw)
-		switch {
-		case err != nil:
-			return fmt.Errorf("%s: %v", name, err)
-		case !isComment(rest):
-			return fmt.Errorf("%s: there is text after the value", name)
-		}
-		if name == "editor" {
-			c.Editor = v
-			return nil
-		}
-		d, err := time.ParseDuration(v)
-		if err != nil || d <= 0 {
-			return fmt.Errorf(`since: write a duration such as "30m" or "6h"`)
-		}
-		c.Since = &d
-		return nil
-	}
-	return fmt.Errorf("unknown setting %q. The settings are %s, and the [keys] and [agents.<name>] tables", name, strings.Join(settings, ", "))
-}
-
 var agentSettings = []string{
-	"command", "args", "log_parser", "paste", "submit", "interrupt",
-	"approve_yes", "approve_no", "resume_command",
+	"command", "args", "paste", "submit", "interrupt",
+	"approve_yes", "approve_no",
 	"install_linux", "install_darwin", "install_windows",
 	"verified", "verified_version", "verified_os",
 }
@@ -346,8 +265,6 @@ func (p *AgentProfile) set(name, raw string) error {
 		}
 		p.Args = &vals
 		return nil
-	case "log_parser":
-		return setStr(&p.LogParser)
 	case "paste":
 		return setStr(&p.Paste)
 	case "submit":
@@ -358,8 +275,6 @@ func (p *AgentProfile) set(name, raw string) error {
 		return setStr(&p.ApproveYes)
 	case "approve_no":
 		return setStr(&p.ApproveNo)
-	case "resume_command":
-		return setStr(&p.ResumeCommand)
 	case "install_linux":
 		return setStr(&p.InstallLinux)
 	case "install_darwin":
@@ -638,50 +553,4 @@ func str(s string) (string, string, error) {
 func isComment(s string) bool {
 	s = strings.TrimSpace(s)
 	return s == "" || s[0] == '#'
-}
-
-// SplitCommand splits a command line, such as the editor setting, into
-// words. It reads single quotes, double quotes and backslash escapes as a
-// shell does. It does not expand variables.
-func SplitCommand(s string) []string {
-	var words []string
-	var w []rune
-	started := false
-	rs := []rune(s)
-	for i := 0; i < len(rs); i++ {
-		r := rs[i]
-		switch {
-		case r == '\'':
-			started = true
-			for i++; i < len(rs) && rs[i] != '\''; i++ {
-				w = append(w, rs[i])
-			}
-		case r == '"':
-			started = true
-			for i++; i < len(rs) && rs[i] != '"'; i++ {
-				// In double quotes, a backslash escapes only a quote or a
-				// backslash.
-				if rs[i] == '\\' && i+1 < len(rs) && (rs[i+1] == '"' || rs[i+1] == '\\') {
-					i++
-				}
-				w = append(w, rs[i])
-			}
-		case r == '\\' && i+1 < len(rs):
-			started = true
-			i++
-			w = append(w, rs[i])
-		case unicode.IsSpace(r):
-			if started {
-				words = append(words, string(w))
-				w, started = w[:0], false
-			}
-		default:
-			started = true
-			w = append(w, r)
-		}
-	}
-	if started {
-		words = append(words, string(w))
-	}
-	return words
 }

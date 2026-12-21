@@ -100,7 +100,6 @@ func runCmd(args []string) {
 	standalone := fs.Bool("standalone", false, "launch a standalone sandbox browser instead of attaching to your running browser")
 	tabsFlag := fs.String("tabs", "current", "shared browser tab scope: current, new, or all")
 	readOnly := fs.Bool("read-only", false, "start the shared session in read-only mode (blocks AI writes)")
-	useResume := fs.Bool("resume", false, "use the profile's resume_command fallback instead of a PTY")
 	noPrompt := fs.Bool("no-prompt", false, "do not automatically send the isolated session connection prompt to the agent")
 	listProfiles := fs.Bool("list", false, "list configured agent profiles and installation status")
 
@@ -186,12 +185,7 @@ func runCmd(args []string) {
 	defer mgr.CloseAll()
 
 	for _, prof := range launchProfiles {
-		var ctrl agent.Controlled
-		if *useResume {
-			ctrl, err = agent.StartResume(ctx, prof, agent.ResumeOptions{})
-		} else {
-			ctrl, err = agent.StartPTY(ctx, prof, agent.PTYOptions{})
-		}
+		ctrl, err := agent.StartPTY(ctx, prof, agent.PTYOptions{})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hs run:", err)
 			os.Exit(1)

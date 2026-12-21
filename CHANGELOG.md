@@ -3,6 +3,23 @@
 All notable changes to **head_and_shoulder** (`hs`) are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4] - 2026-12-21
+
+### Added
+- **Remote Voice & Text Instruction Channel (`internal/share/server.go`, `internal/ui/app.go`):**
+  - Voice (`v`, local Whisper) and text (`i`) commands inside `hs` now work directly with **remote agents** (no local `hs run` agent required!), passing through the 5s Safety Gate before delivery.
+  - Added `GET /next?wait=30` (long-poll returning JSON `{id, source, text, stop}` or `204` on timeout), `GET /instructions`, and `POST /reply` (live agent status replies displayed in the TUI), plus a live `● REMOTE LISTENING` indicator when a remote agent is polling `/next`.
+  - Double-`Esc` emergency stop now wakes polling remote agents with `{"stop": true}` in addition to locking the session `READ-ONLY` (`403`) and interrupting any local agents.
+- **Native `agent-browser`-style `@eN` Snapshot & Browser Ergonomics (`internal/share/dom_scripts.go`, `internal/share/server.go`):**
+  - Added `GET /snapshot` returning a compact interactive semantic tree with stable `[ref=@e1]`, `[ref=@e2]`, … element handles (inspired by `vercel-labs/agent-browser`, built natively in pure Go with zero Node/Rust runtime).
+  - `POST /click`, `/type`, `/select`, and `/scroll` accept `@eN` refs or CSS selectors, with visibility, disabled-state, and overlay-occlusion (`elementFromPoint`) actionability checks plus React/Vue-safe native value setters.
+  - Added `POST /press` (keyboard events + form submit on `Enter`), `POST /scroll` (`up`/`down`/`top`/`bottom`/ref), and `POST /select` (dropdown selection by value or label) across Chrome, Edge, Brave, Chromium, Firefox BiDi, Safari, and custom browsers.
+
+### Removed
+- Stripped unused legacy code unrelated to browser/terminal sharing and voice control: dead `tmux` adapters (`internal/agent/tmux_*`), unused `--resume` / `resume_command` fallback (`internal/agent/resume*`), and unused legacy editor settings (`since`, `all`, `hide_done`, `signs`, `splits`, `editor`, `[keys]`, `log_parser`) from `internal/config`.
+
+---
+
 ## [0.1.3] - 2026-12-21
 
 ### Fixed
@@ -79,6 +96,7 @@ Major architectural pivot aligning **Head & Shoulder** (`hs`) with its intended 
 
 Initial cross-platform release of **head_and_shoulder** (`hs`), forked from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT) with voice, routing, safety-gate, and double-`Esc` emergency stop ideas inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; zero code copied).
 
+[0.1.4]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.4
 [0.1.3]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.3
 [0.1.2]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.2
 [0.1.1]: https://github.com/JakeNLelis/head_and_shoulder/releases/tag/v0.1.1

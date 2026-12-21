@@ -75,6 +75,10 @@ func parseSafariTab(tabID string) (int, int) {
 	return w, t
 }
 
+func (s *SafariBrowser) Snapshot(ctx context.Context, tabID string) (string, error) {
+	return s.Eval(ctx, tabID, snapshotJS)
+}
+
 func (s *SafariBrowser) PageText(ctx context.Context, tabID string) (string, error) {
 	return s.Eval(ctx, tabID, pageExtractJS)
 }
@@ -126,6 +130,44 @@ func (s *SafariBrowser) Type(ctx context.Context, tabID, selector, text string) 
 	selJSON, _ := json.Marshal(selector)
 	txtJSON, _ := json.Marshal(text)
 	res, err := s.Eval(ctx, tabID, fmt.Sprintf(typeJS, string(selJSON), string(txtJSON)))
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (s *SafariBrowser) Press(ctx context.Context, tabID, key string) error {
+	keyJSON, _ := json.Marshal(key)
+	res, err := s.Eval(ctx, tabID, fmt.Sprintf(pressJS, string(keyJSON)))
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (s *SafariBrowser) Scroll(ctx context.Context, tabID, direction string, amount int, selector string) error {
+	dirJSON, _ := json.Marshal(direction)
+	selJSON, _ := json.Marshal(selector)
+	res, err := s.Eval(ctx, tabID, fmt.Sprintf(scrollJS, string(dirJSON), amount, string(selJSON)))
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (s *SafariBrowser) Select(ctx context.Context, tabID, selector, value string) error {
+	selJSON, _ := json.Marshal(selector)
+	valJSON, _ := json.Marshal(value)
+	res, err := s.Eval(ctx, tabID, fmt.Sprintf(selectJS, string(selJSON), string(valJSON)))
 	if err != nil {
 		return err
 	}

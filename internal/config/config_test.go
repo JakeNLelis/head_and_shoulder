@@ -9,51 +9,10 @@ import (
 	"time"
 )
 
-func TestParse(t *testing.T) {
-	c, err := Parse([]byte(`# shoulder
-[keys]
-hunk_next = "n"   # next change
-hunk_prev = 'p'
-top = ["gg", "home",]
-quit = []
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Binding{
-		{"hunk_next", []string{"n"}, 3},
-		{"hunk_prev", []string{"p"}, 4},
-		{"top", []string{"gg", "home"}, 5},
-		{"quit", []string{}, 6},
-	}
-	if !reflect.DeepEqual(c.Keys, want) {
-		t.Fatalf("got %+v", c.Keys)
-	}
-}
-
-func TestParseSettings(t *testing.T) {
-	c, err := Parse([]byte(`since = "6h"   # a long day
-all = true
-signs = false
-hide_done = true
-editor = "code -w"
-
-[keys]
-quit = "x"
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Since == nil || *c.Since != 6*time.Hour || c.All == nil || !*c.All || c.Signs == nil || *c.Signs ||
-		c.Splits != nil || c.HideDone == nil || !*c.HideDone || c.Editor != "code -w" || len(c.Keys) != 1 {
-		t.Fatalf("got %+v", c)
-	}
-}
-
 func TestParseByteOrderMark(t *testing.T) {
-	for _, in := range []string{"\ufeff# shoulder\nall = true\n", "\ufeffall = true\r\n"} {
+	for _, in := range []string{"\ufeff# hs\n[share]\nread_only = true\n", "\ufeff[share]\r\nread_only = true\r\n"} {
 		c, err := Parse([]byte(in))
-		if err != nil || c.All == nil || !*c.All {
+		if err != nil || c.Share.ReadOnly == nil || !*c.Share.ReadOnly {
 			t.Errorf("%q: got %+v %v", in, c, err)
 		}
 	}
@@ -61,24 +20,17 @@ func TestParseByteOrderMark(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	cases := map[string]string{
-		"hunk_next = \"n\"":              "line 1: unknown setting \"hunk_next\". The settings are since",
-		"all = yes":                      "line 1: all: write true or false",
-		"since = \"soon\"":               "line 1: since: write a duration",
-		"since = 30":                     "line 1: since: put the value in quotes",
-		"editor =":                       "line 1: editor: the value is missing",
-		"signs =":                        "line 1: signs: write true or false",
-		"[colors]":                       "line 1: unknown table [colors]",
-		"[keys]\nhunk_next = n":          "line 2: hunk_next: put the value in quotes",
-		"[keys]\nhunk_next = \"n":        "line 2: hunk_next: the string has no closing quote",
-		"[keys]\na = [\"n\" \"m\"]":      "line 2: a: put a comma",
-		"[keys]\na = [\"n\"":             "line 2: a: the array has no closing ]",
-		"[keys]\na = \"n\" b":            "line 2: a: there is text after the value",
-		"[keys]\na = \"n\"\na = \"m\"":   "line 3: a is already set on line 2",
-		"[keys]\nnext key = \"n\"":       "line 2: write a setting",
-		"[keys]\na =":                    "line 2: a: the value is missing",
-		"[[keys]]":                       "line 1: write a table header",
-		"[keys]\na = \"\\q\"":            "line 2: a: the string has an escape",
-		"[keys]\na = [\"n\", 'm', \"x\"": "line 2: a: the array has no closing ]",
+		"target = \"chrome\"":                 "line 1: setting \"target\" must appear under a table",
+		"[colors]":                            "line 1: unknown table [colors]",
+		"[[share]]":                           "line 1: write a table header",
+		"[share]\nread_only = yes":            "line 2: read_only: write true or false",
+		"[share]\ntarget = chrome":            "line 2: target: put the value in quotes",
+		"[share]\ntarget = \"chrome":          "line 2: target: the string has no closing quote",
+		"[share]\ntarget = \"chrome\" extra":  "line 2: target: there is text after the value",
+		"[share]\ntarget = \"a\"\ntarget = \"b\"": "line 3: target is already set on line 2",
+		"[share]\nbad key = \"x\"":            "line 2: write a setting",
+		"[share]\ntarget =":                   "line 2: target: the value is missing",
+		"[share]\ntarget = \"\\q\"":           "line 2: target: the string has an escape",
 	}
 	for in, want := range cases {
 		_, err := Parse([]byte(in))
@@ -90,43 +42,24 @@ func TestParseErrors(t *testing.T) {
 
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("HS_CONFIG", "")
 	t.Setenv("HEAD_AND_SHOULDER_CONFIG", "")
-	t.Setenv("SHOULDER_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	c, err := Load()
-	if err != nil || len(c.Keys) != 0 || c.Path != filepath.Join(dir, "head_and_shoulder", "config.toml") {
+	if err != nil || c.Path != filepath.Join(dir, "head_and_shoulder", "config.toml") {
 		t.Fatalf("missing default file: %+v %v", c, err)
 	}
 
 	p := filepath.Join(dir, "mine.toml")
-	t.Setenv("HEAD_AND_SHOULDER_CONFIG", p)
+	t.Setenv("HS_CONFIG", p)
 	if _, err := Load(); err == nil {
-		t.Fatal("a missing HEAD_AND_SHOULDER_CONFIG file gives no error")
+		t.Fatal("a missing HS_CONFIG file gives no error")
 	}
-	if err := os.WriteFile(p, []byte("[keys]\nquit = 'x'\nbad\n"), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte("[share]\ntarget = 'chrome'\nbad\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(); err == nil || !strings.HasPrefix(err.Error(), p+": line 3:") {
 		t.Fatalf("got %v", err)
-	}
-}
-
-func TestSplitCommand(t *testing.T) {
-	cases := map[string][]string{
-		"nvim":                     {"nvim"},
-		"  code   --wait ":         {"code", "--wait"},
-		`"/a b/code" -w`:           {"/a b/code", "-w"},
-		`'/a b/code' -w`:           {"/a b/code", "-w"},
-		`/a\ b/vim -p`:             {"/a b/vim", "-p"},
-		`emacsclient -a ""`:        {"emacsclient", "-a", ""},
-		`vim "-c" "set \"x\""`:     {"vim", "-c", `set "x"`},
-		`"C:\Program Files\x.exe"`: {`C:\Program Files\x.exe`},
-		"":                         nil,
-	}
-	for in, want := range cases {
-		if got := SplitCommand(in); !reflect.DeepEqual(got, want) {
-			t.Errorf("%q: got %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -135,13 +68,11 @@ func TestParseAgentProfiles(t *testing.T) {
 [agents.alpha]
 command = "alpha-cli"
 args = ["--interactive", "--fast"]
-log_parser = "none"
 paste = "bracketed"
 submit = "\r"
 interrupt = "\u001b"
 approve_yes = "y"
 approve_no = "n"
-resume_command = "alpha-cli resume {text}"
 verified = true
 verified_version = "1.2.3"
 verified_os = "linux"
@@ -164,11 +95,8 @@ interrupt = "\u0003"
 	if a.Args == nil || !reflect.DeepEqual(*a.Args, []string{"--interactive", "--fast"}) {
 		t.Fatalf("alpha args: %v", a.Args)
 	}
-	if a.Submit == nil || *a.Submit != "\r" {
-		t.Fatalf("alpha submit: %q", *a.Submit)
-	}
-	if a.Interrupt == nil || *a.Interrupt != "\x1b" {
-		t.Fatalf("alpha interrupt: %q", *a.Interrupt)
+	if a.Submit == nil || *a.Submit != "\r" || a.Interrupt == nil || *a.Interrupt != "\x1b" {
+		t.Fatalf("alpha control bytes: %+v", a)
 	}
 	if a.Verified == nil || !*a.Verified || a.VerifiedVersion == nil || *a.VerifiedVersion != "1.2.3" {
 		t.Fatalf("alpha verified: %+v", a)
@@ -177,17 +105,17 @@ interrupt = "\u0003"
 	if b.Command == nil || *b.Command != "beta-cli" || b.Interrupt == nil || *b.Interrupt != "\x03" {
 		t.Fatalf("beta: %+v", b)
 	}
-	if b.ApproveYes != nil || b.LogParser != nil {
+	if b.ApproveYes != nil {
 		t.Fatalf("unset beta fields should be nil: %+v", b)
 	}
 }
 
 func TestParseAgentProfileErrors(t *testing.T) {
 	cases := map[string]string{
-		"[agents.bad name]\ncommand = \"x\"": "line 1: invalid agent profile name",
-		"[agents.a]\nunknown = \"x\"":        "line 2: unknown agent profile setting",
-		"[agents.a]\nargs = \"--flag\"":      "line 2: args: write an array of strings",
-		"[agents.a]\nverified = \"yes\"":     "line 2: verified: write true or false",
+		"[agents.bad name]\ncommand = \"x\"":            "line 1: invalid agent profile name",
+		"[agents.a]\nunknown = \"x\"":                   "line 2: unknown agent profile setting",
+		"[agents.a]\nargs = \"--flag\"":                 "line 2: args: write an array of strings",
+		"[agents.a]\nverified = \"yes\"":                "line 2: verified: write true or false",
 		"[agents.a]\ncommand = \"x\"\ncommand = \"y\"": "line 3: command is already set on line 2",
 	}
 	for in, want := range cases {

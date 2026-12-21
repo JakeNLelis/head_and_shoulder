@@ -16,7 +16,7 @@ A cross-platform, pure-Go terminal app for Linux, macOS, and Windows that combin
 
 > **Documentation:** [jakenlelis.github.io/head_and_shoulder](https://jakenlelis.github.io/head_and_shoulder/)
 >
-> **Credits & License:** MIT License (see [LICENSE](LICENSE)). The TOML config parser in `internal/config` originates from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT; copyright preserved). Isolated session sharing (`internal/share`) is a 100% clean-room Go implementation. Voice push-to-talk, instant commands, safety gate, and double-`Esc` stop are inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; ideas only — zero code copied).
+> **Credits & License:** MIT License (see [LICENSE](LICENSE)). The TOML config parser in `internal/config` originates from [bjarneo/shoulder](https://github.com/bjarneo/shoulder) (MIT; copyright preserved). Isolated session sharing (`internal/share`) is a 100% clean-room Go implementation. Voice push-to-talk, instant commands, safety gate, and double-`Esc` stop are inspired by [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) (MIT; ideas only). The `@e1` interactive snapshot-and-act browser loop and actionability checks are inspired by [vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser) (Apache-2.0; ideas only, implemented natively in pure Go).
 
 ---
 
@@ -27,7 +27,9 @@ When you ask an AI agent to run commands, debug a local app, or fill out web for
 - **Running browser attach & existing profiles:** Automatically detects running Chrome, Edge, Brave, Chromium, and Firefox instances and discovers your real browser profiles (`Local State` / `profiles.ini`, defaulting to your last-used profile). Share your already-running Chrome/Edge/Brave (Chrome 136+/144+ via `chrome://inspect/#remote-debugging`, `edge://inspect/#remote-debugging`, or `brave://inspect/#remote-debugging` — `hs` reads `DevToolsActivePort` and attaches over browser-level WebSocket without ever closing your browser or your tabs!) **or** press `o` (`--standalone`) to launch a persistent sandboxed browser with zero setup.
 - **Tab-scope isolation (`[m]` / `--tabs`):** Choose `current` (default — shares **only** the active tab plus tabs the agent opens itself, hiding your private tabs and refusing to close your tabs), `new` (opens one fresh blank tab strictly for the agent), or `all`.
 - **Terminal isolation:** Spawns a dedicated interactive PTY shell (`/screen`, `/send`, `/interrupt`, `/status`).
-- **Live AI Audit Feed:** Every single `GET` and `POST` request the agent makes is logged live in your TUI (`15:04:05  POST /click  200  button[type=submit]`).
+- **Agent-ergonomic `@eN` browser control (inspired by `vercel-labs/agent-browser`, pure Go):** `GET /snapshot` returns a compact semantic interactive tree with stable `[ref=@e1]`, `[ref=@e2]`, … handles; `POST /click`, `/type`, `/select` accept `@eN` refs or CSS selectors with visibility, enabled-state, and overlay-occlusion checks, plus `POST /press` and `POST /scroll` — all inside one binary with zero Node/Rust runtime needed.
+- **Voice & text instructions for BOTH remote and local agents:** Press `v` (speak via local `whisper.cpp`) or `i` (type) inside `hs`. After passing the 5s Safety Gate, commands go straight to local agents OR wake any remote agent long-polling `GET /next?wait=30` (with status replies via `POST /reply`).
+- **Live AI Audit Feed:** Every single `GET` and `POST` request the agent makes is logged live in your TUI (`15:04:05  POST /click  200  @e3`).
 - **Instant Read-Only Kill-Switch (`r`):** Press `r` at any moment to block every mutating endpoint with `403 Forbidden` while still letting the agent read screens, tabs, or screenshots.
 - **Double-`Esc` Emergency Stop:** Pressing `Esc` twice within 1 second interrupts every running local agent **and** immediately switches the shared session to `READ-ONLY`.
 

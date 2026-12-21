@@ -1199,7 +1199,7 @@ footer {
 
         <div class="cta-row">
           <a class="btn-primary" href="#quickstart">Quickstart →</a>
-          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.3)</a>
+          <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder/releases/latest" target="_blank" rel="noopener">Download Release (v0.1.4)</a>
           <a class="btn-secondary" href="#demo">Try Interactive Demo</a>
           <a class="btn-secondary" href="https://github.com/JakeNLelis/head_and_shoulder" target="_blank" rel="noopener">GitHub</a>
         </div>
@@ -1544,7 +1544,7 @@ curl -s -H "Authorization: Bearer &lt;token&gt;" http://100.x.y.z:&lt;port&gt;/<
               <tr>
                 <td><strong>Chrome / Edge / Brave / Chromium</strong></td>
                 <td>Chrome DevTools Protocol (CDP)</td>
-                <td><code>GET /tabs</code>, <code>GET /text?tab=</code>, <code>GET /screenshot?tab=</code>, <code>POST /open</code>, <code>/navigate</code>, <code>/click</code>, <code>/type</code>, <code>/eval</code>, <code>/close</code></td>
+                <td><code>GET /tabs</code>, <code>GET /snapshot?tab=</code> (<code>@e1</code> refs), <code>GET /screenshot?tab=</code>, <code>POST /open</code>, <code>/navigate</code>, <code>/click</code>, <code>/type</code>, <code>/press</code>, <code>/scroll</code>, <code>/select</code>, <code>/eval</code>, <code>/close</code> + voice queue <code>GET /next?wait=30</code> &amp; <code>POST /reply</code></td>
               </tr>
               <tr>
                 <td><strong>Firefox</strong></td>

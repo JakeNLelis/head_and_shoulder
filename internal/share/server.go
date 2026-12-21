@@ -26,9 +26,16 @@ type Server struct {
 
 	httpSrv *http.Server
 
-	mu      sync.RWMutex
-	events  []Event
-	onEvent func(Event)
+	mu         sync.RWMutex
+	events     []Event
+	onEvent    func(Event)
+	closed     bool
+	nextSeq    int64
+	queue      []Instruction
+	history    []Instruction
+	notify     chan struct{}
+	lastReply  string
+	waiters    atomic.Int32
 }
 
 // NewServer creates an isolated sharing HTTP server bound to info for either
@@ -45,24 +52,32 @@ func NewServer(info *ListenerInfo, term TerminalTarget, browser BrowserTarget, r
 		terminal: term,
 		browser:  browser,
 		onEvent:  onEvent,
+		notify:   make(chan struct{}),
 	}
 	s.readOnly.Store(readOnly)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleRoot)
 	mux.HandleFunc("/status", s.handleStatus)
+	mux.HandleFunc("/next", s.handleNext)
+	mux.HandleFunc("/instructions", s.handleInstructions)
+	mux.HandleFunc("/reply", s.handleReply)
 	if term != nil {
 		mux.HandleFunc("/screen", s.handleScreen)
 		mux.HandleFunc("/send", s.handleSend)
 		mux.HandleFunc("/interrupt", s.handleInterrupt)
 	} else {
 		mux.HandleFunc("/tabs", s.handleTabs)
+		mux.HandleFunc("/snapshot", s.handleSnapshot)
 		mux.HandleFunc("/text", s.handleText)
 		mux.HandleFunc("/screenshot", s.handleScreenshot)
 		mux.HandleFunc("/open", s.handleOpen)
 		mux.HandleFunc("/navigate", s.handleNavigate)
 		mux.HandleFunc("/click", s.handleClick)
 		mux.HandleFunc("/type", s.handleType)
+		mux.HandleFunc("/press", s.handlePress)
+		mux.HandleFunc("/scroll", s.handleScroll)
+		mux.HandleFunc("/select", s.handleSelect)
 		mux.HandleFunc("/eval", s.handleEval)
 		mux.HandleFunc("/close", s.handleCloseTab)
 	}
@@ -94,6 +109,80 @@ func (s *Server) Events() []Event {
 	out := make([]Event, len(s.events))
 	copy(out, s.events)
 	return out
+}
+
+// RemoteListening reports whether at least one remote agent is currently
+// long-polling GET /next for voice or typed instructions.
+func (s *Server) RemoteListening() bool { return s.waiters.Load() > 0 }
+
+// PendingInstructions returns the number of queued voice/text instructions
+// waiting to be fetched via GET /next.
+func (s *Server) PendingInstructions() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.queue)
+}
+
+// LastReply returns the most recent status reply posted by the agent to POST /reply.
+func (s *Server) LastReply() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastReply
+}
+
+// EnqueueInstruction queues a voice or typed user command for any connected
+// remote agent polling GET /next, waking waiters immediately.
+func (s *Server) EnqueueInstruction(text string, fromVoice bool) Instruction {
+	src := "text"
+	if fromVoice {
+		src = "voice"
+	}
+	s.mu.Lock()
+	s.nextSeq++
+	inst := Instruction{
+		ID:     s.nextSeq,
+		Source: src,
+		Text:   text,
+		Time:   time.Now(),
+	}
+	s.queue = append(s.queue, inst)
+	s.history = append(s.history, inst)
+	if len(s.history) > 100 {
+		s.history = append([]Instruction(nil), s.history[len(s.history)-100:]...)
+	}
+	ch := s.notify
+	s.notify = make(chan struct{})
+	s.mu.Unlock()
+	close(ch)
+
+	preview := strings.ReplaceAll(strings.TrimSpace(text), "\n", " ")
+	if len(preview) > 64 {
+		preview = preview[:64] + "…"
+	}
+	s.record("USER", "/next", http.StatusOK, fmt.Sprintf("[%s #%d] %s", src, inst.ID, preview), false)
+	return inst
+}
+
+// SignalEmergencyStop locks the shared session to READ-ONLY, discards any
+// queued commands, and wakes any polling remote agent with a Stop instruction.
+func (s *Server) SignalEmergencyStop() {
+	s.SetReadOnly(true)
+	s.mu.Lock()
+	s.nextSeq++
+	stopInst := Instruction{
+		ID:     s.nextSeq,
+		Source: "stop",
+		Text:   "EMERGENCY STOP: halt your current action immediately.",
+		Stop:   true,
+		Time:   time.Now(),
+	}
+	s.queue = []Instruction{stopInst}
+	s.history = append(s.history, stopInst)
+	ch := s.notify
+	s.notify = make(chan struct{})
+	s.mu.Unlock()
+	close(ch)
+	s.record("STOP", "/next", http.StatusOK, "EMERGENCY STOP sent + session locked READ-ONLY", true)
 }
 
 func (s *Server) record(method, path string, status int, detail string, blocked bool) {
@@ -133,17 +222,25 @@ func (s *Server) AgentPrompt() string {
 		if s.info.SSHForward != "" {
 			fmt.Fprintf(&b, "\nOr forward a local port first:\n%s\nThen run:\n%s\n", s.info.SSHForward, s.info.RemoteCurl)
 		}
+		b.WriteString("\nTo receive live voice or typed instructions from the user, long-poll GET /next?wait=30, execute each command inside this shared session, and post brief updates to POST /reply.\n")
 		return b.String()
 	}
 	fmt.Fprintf(&b, "Operate ONLY through this endpoint. Read the API guide first:\n%s\n", s.info.CurlCmd)
+	b.WriteString("\nTo receive live voice or typed instructions from the user, long-poll GET /next?wait=30, execute each command inside this shared session, and post brief updates to POST /reply.\n")
 	if s.info.Via == ViaUnix || s.info.Via == ViaLocalhost {
-		b.WriteString("\nNote: if you are running in a different OS/container/remote machine and cannot reach this local endpoint, ask the user to restart hs with [h] localhost (for WSL/SSH), [t] tailscale, or [k] tailcat.\n")
+		b.WriteString("Note: if you are running in a different OS/container/remote machine and cannot reach this local endpoint, ask the user to restart hs with [h] localhost (for WSL/SSH), [t] tailscale, or [k] tailcat.\n")
 	}
 	return b.String()
 }
 
 // Close shuts down the HTTP server, listener, and underlying target.
 func (s *Server) Close() error {
+	s.mu.Lock()
+	if !s.closed {
+		s.closed = true
+		close(s.notify)
+	}
+	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_ = s.httpSrv.Shutdown(ctx)
@@ -208,21 +305,28 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 			b.WriteString("- Write endpoints (/send, /interrupt) are disabled in read-only mode.\n")
 		}
 	} else {
-		b.WriteString("## Browser Endpoints\n")
+		b.WriteString("## Browser Endpoints (recommended loop: GET /snapshot -> act on @eN refs -> GET /snapshot)\n")
 		fmt.Fprintf(&b, "- List tabs:    %s/tabs\n", prefix)
-		fmt.Fprintf(&b, "- Read page:    %s/text?tab=<id>\n", prefix)
+		fmt.Fprintf(&b, "- Snapshot:     %s/snapshot?tab=<id>   (interactive tree with [ref=@e1], [ref=@e2], ...)\n", prefix)
 		fmt.Fprintf(&b, "- Screenshot:   %s/screenshot?tab=<id> -o page.png\n", prefix)
 		if !s.ReadOnly() {
 			fmt.Fprintf(&b, "- Open tab:     %s/open -X POST -d '{\"url\":\"https://example.com\"}'\n", prefix)
 			fmt.Fprintf(&b, "- Navigate:     %s/navigate -X POST -d '{\"tab\":\"<id>\",\"url\":\"https://example.com\"}'\n", prefix)
-			fmt.Fprintf(&b, "- Click:        %s/click -X POST -d '{\"tab\":\"<id>\",\"selector\":\"button[type=submit]\"}'\n", prefix)
-			fmt.Fprintf(&b, "- Type text:    %s/type -X POST -d '{\"tab\":\"<id>\",\"selector\":\"input[name=q]\",\"text\":\"hello\"}'\n", prefix)
+			fmt.Fprintf(&b, "- Click ref:    %s/click -X POST -d '{\"tab\":\"<id>\",\"ref\":\"@e1\"}'   (also accepts \"selector\")\n", prefix)
+			fmt.Fprintf(&b, "- Type text:    %s/type -X POST -d '{\"tab\":\"<id>\",\"ref\":\"@e2\",\"text\":\"hello\"}'\n", prefix)
+			fmt.Fprintf(&b, "- Press key:    %s/press -X POST -d '{\"tab\":\"<id>\",\"key\":\"Enter\"}'\n", prefix)
+			fmt.Fprintf(&b, "- Scroll:       %s/scroll -X POST -d '{\"tab\":\"<id>\",\"direction\":\"down\",\"amount\":600}'\n", prefix)
+			fmt.Fprintf(&b, "- Select opt:   %s/select -X POST -d '{\"tab\":\"<id>\",\"ref\":\"@e5\",\"value\":\"Option A\"}'\n", prefix)
 			fmt.Fprintf(&b, "- Eval JS:      %s/eval -X POST -d '{\"tab\":\"<id>\",\"script\":\"document.title\"}'\n", prefix)
 			fmt.Fprintf(&b, "- Close tab:    %s/close -X POST -d '{\"tab\":\"<id>\"}'\n", prefix)
 		} else {
-			b.WriteString("- Write endpoints (/open, /navigate, /click, /type, /eval, /close) are disabled in read-only mode.\n")
+			b.WriteString("- Write endpoints (/open, /navigate, /click, /type, /press, /scroll, /select, /eval, /close) are disabled in read-only mode.\n")
 		}
 	}
+	b.WriteString("\n## Voice & Text Instructions (from the user's hs TUI)\n")
+	fmt.Fprintf(&b, "- Wait for next command:  %s/next?wait=30   (long-poll; returns JSON {id,source,text,stop} or 204 on timeout)\n", prefix)
+	fmt.Fprintf(&b, "- List queued/recent:     %s/instructions\n", prefix)
+	fmt.Fprintf(&b, "- Report status to user:  %s/reply -X POST -H 'Content-Type: application/json' -d '{\"text\":\"Done\"}'\n", prefix)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, b.String())
@@ -257,6 +361,100 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, resp)
 	s.record(r.Method, "/status", http.StatusOK, access, false)
+}
+
+func (s *Server) handleNext(w http.ResponseWriter, r *http.Request) {
+	waitSec := 25
+	if q := r.URL.Query().Get("wait"); q != "" {
+		if n, err := strconv.Atoi(q); err == nil && n >= 0 {
+			if n > 60 {
+				n = 60
+			}
+			waitSec = n
+		}
+	}
+
+	s.waiters.Add(1)
+	defer s.waiters.Add(-1)
+
+	deadline := time.NewTimer(time.Duration(waitSec) * time.Second)
+	defer deadline.Stop()
+
+	for {
+		s.mu.Lock()
+		if len(s.queue) > 0 {
+			inst := s.queue[0]
+			s.queue = s.queue[1:]
+			s.mu.Unlock()
+			writeJSON(w, http.StatusOK, inst)
+			s.record(r.Method, "/next", http.StatusOK, fmt.Sprintf("delivered #%d (%s)", inst.ID, inst.Source), false)
+			return
+		}
+		if s.closed {
+			s.mu.Unlock()
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		ch := s.notify
+		s.mu.Unlock()
+
+		if waitSec == 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		select {
+		case <-ch:
+		case <-deadline.C:
+			w.WriteHeader(http.StatusNoContent)
+			return
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (s *Server) handleInstructions(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	pending := make([]Instruction, len(s.queue))
+	copy(pending, s.queue)
+	recent := make([]Instruction, len(s.history))
+	copy(recent, s.history)
+	s.mu.RUnlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"pending": pending,
+		"recent":  recent,
+	})
+	s.record(r.Method, "/instructions", http.StatusOK, fmt.Sprintf("%d pending", len(pending)), false)
+}
+
+func (s *Server) handleReply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "use POST"})
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<18))
+	var req struct {
+		Text string `json:"text"`
+	}
+	text := strings.TrimSpace(string(body))
+	if strings.HasPrefix(text, "{") {
+		if err := json.Unmarshal(body, &req); err == nil {
+			text = strings.TrimSpace(req.Text)
+		}
+	}
+	if text == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty reply text"})
+		return
+	}
+	s.mu.Lock()
+	s.lastReply = text
+	s.mu.Unlock()
+	preview := strings.ReplaceAll(text, "\n", " ")
+	if len(preview) > 72 {
+		preview = preview[:72] + "…"
+	}
+	s.record("AGENT", "/reply", http.StatusOK, preview, false)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "received"})
 }
 
 func (s *Server) handleScreen(w http.ResponseWriter, r *http.Request) {
@@ -327,6 +525,20 @@ func (s *Server) handleTabs(w http.ResponseWriter, r *http.Request) {
 	}
 	s.record(r.Method, "/tabs", http.StatusOK, fmt.Sprintf("%d tabs", len(tabs)), false)
 	writeJSON(w, http.StatusOK, map[string]any{"tabs": tabs})
+}
+
+func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
+	tab := r.URL.Query().Get("tab")
+	txt, err := s.browser.Snapshot(r.Context(), tab)
+	if err != nil {
+		s.record(r.Method, "/snapshot", http.StatusBadGateway, err.Error(), false)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, txt)
+	s.record(r.Method, "/snapshot", http.StatusOK, fmt.Sprintf("tab=%s (%d bytes)", tab, len(txt)), false)
 }
 
 func (s *Server) handleText(w http.ResponseWriter, r *http.Request) {
@@ -405,19 +617,28 @@ func (s *Server) handleClick(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Tab      string `json:"tab"`
+		Ref      string `json:"ref"`
 		Selector string `json:"selector"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Selector == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","selector":"..."}`})
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","ref":"@e1"}`})
 		return
 	}
-	if err := s.browser.Click(r.Context(), req.Tab, req.Selector); err != nil {
+	target := strings.TrimSpace(req.Ref)
+	if target == "" {
+		target = strings.TrimSpace(req.Selector)
+	}
+	if target == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","ref":"@e1"} or {"selector":"..."}`})
+		return
+	}
+	if err := s.browser.Click(r.Context(), req.Tab, target); err != nil {
 		s.record(r.Method, "/click", http.StatusBadGateway, err.Error(), false)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	s.record(r.Method, "/click", http.StatusOK, req.Selector, false)
-	writeJSON(w, http.StatusOK, map[string]string{"status": "clicked", "selector": req.Selector})
+	s.record(r.Method, "/click", http.StatusOK, target, false)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "clicked", "target": target})
 }
 
 func (s *Server) handleType(w http.ResponseWriter, r *http.Request) {
@@ -426,20 +647,109 @@ func (s *Server) handleType(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Tab      string `json:"tab"`
+		Ref      string `json:"ref"`
 		Selector string `json:"selector"`
 		Text     string `json:"text"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","selector":"...","text":"..."}`})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","ref":"@e2","text":"..."}`})
 		return
 	}
-	if err := s.browser.Type(r.Context(), req.Tab, req.Selector, req.Text); err != nil {
+	target := strings.TrimSpace(req.Ref)
+	if target == "" {
+		target = strings.TrimSpace(req.Selector)
+	}
+	if err := s.browser.Type(r.Context(), req.Tab, target, req.Text); err != nil {
 		s.record(r.Method, "/type", http.StatusBadGateway, err.Error(), false)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	s.record(r.Method, "/type", http.StatusOK, req.Selector, false)
+	s.record(r.Method, "/type", http.StatusOK, target, false)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "typed"})
+}
+
+func (s *Server) handlePress(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var req struct {
+		Tab string `json:"tab"`
+		Key string `json:"key"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || strings.TrimSpace(req.Key) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","key":"Enter"}`})
+		return
+	}
+	if err := s.browser.Press(r.Context(), req.Tab, req.Key); err != nil {
+		s.record(r.Method, "/press", http.StatusBadGateway, err.Error(), false)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	s.record(r.Method, "/press", http.StatusOK, req.Key, false)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "pressed", "key": req.Key})
+}
+
+func (s *Server) handleScroll(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var req struct {
+		Tab       string `json:"tab"`
+		Direction string `json:"direction"`
+		Amount    int    `json:"amount"`
+		Ref       string `json:"ref"`
+		Selector  string `json:"selector"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"direction":"down","amount":600}`})
+		return
+	}
+	target := strings.TrimSpace(req.Ref)
+	if target == "" {
+		target = strings.TrimSpace(req.Selector)
+	}
+	if err := s.browser.Scroll(r.Context(), req.Tab, req.Direction, req.Amount, target); err != nil {
+		s.record(r.Method, "/scroll", http.StatusBadGateway, err.Error(), false)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	detail := req.Direction
+	if target != "" {
+		detail = target
+	}
+	s.record(r.Method, "/scroll", http.StatusOK, detail, false)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "scrolled"})
+}
+
+func (s *Server) handleSelect(w http.ResponseWriter, r *http.Request) {
+	if !s.requireWrite(w, r) {
+		return
+	}
+	var req struct {
+		Tab      string `json:"tab"`
+		Ref      string `json:"ref"`
+		Selector string `json:"selector"`
+		Value    string `json:"value"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"tab":"...","ref":"@e5","value":"..."}`})
+		return
+	}
+	target := strings.TrimSpace(req.Ref)
+	if target == "" {
+		target = strings.TrimSpace(req.Selector)
+	}
+	if target == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `provide JSON {"ref":"@e5","value":"..."}`})
+		return
+	}
+	if err := s.browser.Select(r.Context(), req.Tab, target, req.Value); err != nil {
+		s.record(r.Method, "/select", http.StatusBadGateway, err.Error(), false)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	s.record(r.Method, "/select", http.StatusOK, target+"="+req.Value, false)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "selected", "value": req.Value})
 }
 
 func (s *Server) handleEval(w http.ResponseWriter, r *http.Request) {

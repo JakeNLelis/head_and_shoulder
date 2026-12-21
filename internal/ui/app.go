@@ -70,6 +70,8 @@ type pendingGate struct {
 	text      string
 	rules     []string
 	deadline  time.Time
+	remote    bool
+	fromVoice bool
 }
 
 // Model is the Bubble Tea model for hs.
@@ -448,10 +450,6 @@ func (m *Model) handleSessionKey(k string) tea.Cmd {
 			m.setNotice("copied isolated session prompt to clipboard", false)
 		}
 	case "i":
-		if m.ctrl == nil || len(m.ctrl.All()) == 0 {
-			m.setNotice("no local agent attached · paste the prompt above to any local or remote agent, or launch with 'hs run --profile <name>'", false)
-			return nil
-		}
 		m.inputMode = true
 		m.inputCur = len(m.inputBuf)
 	case "v":
@@ -485,7 +483,7 @@ func (m *Model) checkEmergencyEsc() (tea.Cmd, bool) {
 
 func (m *Model) emergencyStop() tea.Cmd {
 	if m.srv != nil {
-		m.srv.SetReadOnly(true)
+		m.srv.SignalEmergencyStop()
 		m.readOnly = true
 	}
 	n := 0
@@ -494,10 +492,10 @@ func (m *Model) emergencyStop() tea.Cmd {
 		n, err = m.ctrl.InterruptAll()
 	}
 	if err != nil {
-		m.setNotice(fmt.Sprintf("EMERGENCY STOP · session locked READ-ONLY · interrupted %d agent(s) (err: %v)", n, err), true)
+		m.setNotice(fmt.Sprintf("EMERGENCY STOP · session locked READ-ONLY · notified remote + interrupted %d local agent(s) (err: %v)", n, err), true)
 		return nil
 	}
-	m.setNotice(fmt.Sprintf("EMERGENCY STOP · session locked READ-ONLY · interrupted %d agent(s)", n), true)
+	m.setNotice(fmt.Sprintf("EMERGENCY STOP · session locked READ-ONLY · notified remote + interrupted %d local agent(s)", n), true)
 	return nil
 }
 
@@ -580,11 +578,49 @@ func (m *Model) insertRunes(rs []rune) {
 	m.inputCur += len(rs)
 }
 
-// SubmitInput routes a typed or spoken instruction through internal/router and
-// internal/gate, enforcing destructive-intent confirmation before sending.
+// SubmitInput routes a typed or spoken instruction through internal/gate and
+// delivers it either to attached local agents (hs run) or directly to any
+// connected remote agent polling GET /next.
 func (m *Model) SubmitInput(text string, fromVoice bool) tea.Cmd {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	// Remote-agent path (no local PTY agent attached): deliver via GET /next!
 	if m.ctrl == nil || len(m.ctrl.All()) == 0 {
-		m.setNotice("no local agent attached · launch with 'hs run --profile <name>'", true)
+		if m.srv == nil {
+			m.setNotice("start a shared session first before sending instructions", true)
+			return nil
+		}
+		low := strings.ToLower(text)
+		if low == "stop" || low == "stop all" {
+			return m.emergencyStop()
+		}
+		if low == "status" {
+			link := "not polling /next yet"
+			if m.srv.RemoteListening() {
+				link = "listening on /next"
+			}
+			m.setNotice(fmt.Sprintf("remote session · %s · %s · %d queued · %s", m.srv.TargetLabel(), m.accessLabel(), m.srv.PendingInstructions(), link), false)
+			return nil
+		}
+		if m.gate != nil {
+			if check := m.gate.Check(text); check.Triggered {
+				m.gateID++
+				m.pendingGate = &pendingGate{
+					id:        m.gateID,
+					targetID:  "REMOTE",
+					agentName: "remote agent",
+					text:      text,
+					rules:     check.Keywords,
+					deadline:  m.clockNow().Add(m.gate.Countdown()),
+					remote:    true,
+					fromVoice: fromVoice,
+				}
+				return gateTick(m.gateID)
+			}
+		}
+		m.deliverRemoteInstruction(text, fromVoice)
 		return nil
 	}
 	all := m.ctrl.All()
@@ -656,7 +692,14 @@ func (m *Model) handleGateKey(k string) tea.Cmd {
 	case "y", "enter":
 		pg := m.pendingGate
 		m.pendingGate = nil
-		if pg == nil || m.ctrl == nil {
+		if pg == nil {
+			return nil
+		}
+		if pg.remote {
+			m.deliverRemoteInstruction(pg.text, pg.fromVoice)
+			return nil
+		}
+		if m.ctrl == nil {
 			return nil
 		}
 		msg, err := router.ExecuteConfirmed(m.ctrl.Agents(), pg.targetID, pg.kind, pg.text)
@@ -667,6 +710,19 @@ func (m *Model) handleGateKey(k string) tea.Cmd {
 		m.setNotice("cancelled · not sent", false)
 	}
 	return nil
+}
+
+func (m *Model) deliverRemoteInstruction(text string, fromVoice bool) {
+	if m.srv == nil {
+		return
+	}
+	listening := m.srv.RemoteListening()
+	inst := m.srv.EnqueueInstruction(text, fromVoice)
+	if listening {
+		m.setNotice(fmt.Sprintf("delivered %s command #%d to remote agent", inst.Source, inst.ID), false)
+	} else {
+		m.setNotice(fmt.Sprintf("queued %s command #%d for remote agent (agent reads GET /next?wait=30)", inst.Source, inst.ID), false)
+	}
 }
 
 func (m *Model) handleGateTick(id int) tea.Cmd {
@@ -958,10 +1014,16 @@ func (m *Model) renderSession() string {
 	} else if m.transcribing {
 		voiceBadge = " " + ansiYellow + "[STT…]" + ansiReset
 	}
+	remoteBadge := ""
+	if m.srv.RemoteListening() {
+		remoteBadge = " " + ansiGreen + "● REMOTE LISTENING" + ansiReset
+	} else if n := m.srv.PendingInstructions(); n > 0 {
+		remoteBadge = fmt.Sprintf(" %s(%d queued)%s", ansiYellow, n, ansiReset)
+	}
 
-	fmt.Fprintf(&b, "\n  %sHead & Shoulder%s · %s%s%s · %s · via %s  %s%s\n",
+	fmt.Fprintf(&b, "\n  %sHead & Shoulder%s · %s%s%s · %s · via %s  %s%s%s\n",
 		ansiBold, ansiReset, ansiCyan+ansiBold, info.Session, ansiReset,
-		m.srv.TargetLabel(), info.Via, accessBadge, voiceBadge)
+		m.srv.TargetLabel(), info.Via, accessBadge, voiceBadge, remoteBadge)
 
 	// Connection snippet
 	fmt.Fprintf(&b, "  %s%s%s\n", ansiGreen, info.CurlCmd, ansiReset)
@@ -1025,10 +1087,14 @@ func (m *Model) renderSession() string {
 		fmt.Fprintf(&b, "  %s[y / enter] confirm   [n / esc] cancel (timeout cancels)%s\n", ansiYellow, ansiReset)
 	}
 
+	if reply := m.srv.LastReply(); reply != "" {
+		fmt.Fprintf(&b, "  %sAgent reply:%s %s\n", ansiCyan+ansiBold, ansiReset, reply)
+	}
+
 	// Input bar or key footer
 	b.WriteString("\n")
 	if m.inputMode {
-		targetLbl := ""
+		targetLbl := "[remote agent] "
 		if m.ctrl != nil && len(m.ctrl.All()) > 0 {
 			a := m.ctrl.All()[min(max(0, m.focusedIdx), len(m.ctrl.All())-1)]
 			targetLbl = "[" + a.ID() + " " + a.Name() + "] "

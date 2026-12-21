@@ -172,3 +172,40 @@ func TestSessionReadOnlyToggleSafetyGateAndEmergencyEsc(t *testing.T) {
 		t.Fatal("expected r to toggle read-only off")
 	}
 }
+
+func TestRemoteAgentVoiceAndTextInputWithSafetyGate(t *testing.T) {
+	info, err := share.Listen(share.ViaLocalhost, "ui-remote-voice", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := share.NewServer(info, stubTerm{}, nil, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	// No local controller (remote agent only!).
+	now := time.Now()
+	m := New(context.Background(), Options{
+		Server: srv,
+		Clock:  func() time.Time { return now },
+	})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+	// Safe voice command queues directly into srv for GET /next.
+	m.SubmitInput("open github and show open PRs", true)
+	if srv.PendingInstructions() != 1 {
+		t.Fatalf("expected 1 queued remote instruction, got %d", srv.PendingInstructions())
+	}
+
+	// Destructive voice command opens Safety Gate and does NOT queue until confirmed.
+	m.SubmitInput("click submit and pay now", true)
+	if m.pendingGate == nil || srv.PendingInstructions() != 1 {
+		t.Fatalf("expected safety gate for remote command, pending=%v queued=%d", m.pendingGate, srv.PendingInstructions())
+	}
+	// Confirming with 'y' delivers it to the remote queue.
+	m.Update(tea.KeyPressMsg{Text: "y"})
+	if m.pendingGate != nil || srv.PendingInstructions() != 2 {
+		t.Fatalf("expected remote command queued after confirm, pending=%v queued=%d", m.pendingGate, srv.PendingInstructions())
+	}
+}

@@ -545,6 +545,10 @@ func (b *CDPBrowser) Tabs(ctx context.Context) ([]TabInfo, error) {
 	return out, nil
 }
 
+func (b *CDPBrowser) Snapshot(ctx context.Context, tabID string) (string, error) {
+	return b.Eval(ctx, tabID, snapshotJS)
+}
+
 func (b *CDPBrowser) PageText(ctx context.Context, tabID string) (string, error) {
 	return b.Eval(ctx, tabID, pageExtractJS)
 }
@@ -654,6 +658,44 @@ func (b *CDPBrowser) Type(ctx context.Context, tabID, selector, text string) err
 	txtJSON, _ := json.Marshal(text)
 	script := fmt.Sprintf(typeJS, string(selJSON), string(txtJSON))
 	res, err := b.Eval(ctx, tabID, script)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (b *CDPBrowser) Press(ctx context.Context, tabID, key string) error {
+	keyJSON, _ := json.Marshal(key)
+	res, err := b.Eval(ctx, tabID, fmt.Sprintf(pressJS, string(keyJSON)))
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (b *CDPBrowser) Scroll(ctx context.Context, tabID, direction string, amount int, selector string) error {
+	dirJSON, _ := json.Marshal(direction)
+	selJSON, _ := json.Marshal(selector)
+	res, err := b.Eval(ctx, tabID, fmt.Sprintf(scrollJS, string(dirJSON), amount, string(selJSON)))
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(res, "ERR:") {
+		return fmt.Errorf("%s", strings.TrimPrefix(res, "ERR:"))
+	}
+	return nil
+}
+
+func (b *CDPBrowser) Select(ctx context.Context, tabID, selector, value string) error {
+	selJSON, _ := json.Marshal(selector)
+	valJSON, _ := json.Marshal(value)
+	res, err := b.Eval(ctx, tabID, fmt.Sprintf(selectJS, string(selJSON), string(valJSON)))
 	if err != nil {
 		return err
 	}
@@ -777,44 +819,3 @@ func isolatedBrowserDir(name string) (string, error) {
 	}
 	return dir, nil
 }
-
-// Shared DOM helper snippets used by CDP, Firefox BiDi, and Safari drivers.
-const pageExtractJS = `(() => {
-  const title = document.title || '';
-  const url = location.href || '';
-  const text = (document.body && document.body.innerText ? document.body.innerText : '').slice(0, 16000);
-  const items = [];
-  document.querySelectorAll('a,button,input,textarea,select,[role=button]').forEach((el, idx) => {
-    if (items.length >= 60) return;
-    const tag = el.tagName.toLowerCase();
-    const id = el.id ? '#' + el.id : '';
-    const name = el.getAttribute('name') ? '[name="' + el.getAttribute('name') + '"]' : '';
-    const sel = id || (name ? tag + name : tag);
-    const label = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').trim().slice(0, 60);
-    items.push((idx + 1) + '. ' + sel + (label ? ' — ' + label : ''));
-  });
-  return 'Title: ' + title + '\nURL: ' + url + '\n\n--- Interactive Elements ---\n' + items.join('\n') + '\n\n--- Page Text ---\n' + text;
-})()`
-
-const clickJS = `((sel) => {
-  const el = document.querySelector(sel);
-  if (!el) return 'ERR:element not found: ' + sel;
-  el.scrollIntoView({block: 'center'});
-  el.click();
-  return 'OK';
-})(%s)`
-
-const typeJS = `((sel, txt) => {
-  const el = sel ? document.querySelector(sel) : document.activeElement;
-  if (!el) return 'ERR:element not found: ' + sel;
-  el.focus();
-  if ('value' in el) {
-    el.value = txt;
-    el.dispatchEvent(new Event('input', {bubbles: true}));
-    el.dispatchEvent(new Event('change', {bubbles: true}));
-  } else if (el.isContentEditable) {
-    el.textContent = txt;
-    el.dispatchEvent(new Event('input', {bubbles: true}));
-  }
-  return 'OK';
-})(%s, %s)`
